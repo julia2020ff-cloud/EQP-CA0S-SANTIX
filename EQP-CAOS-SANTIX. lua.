@@ -1,8 +1,9 @@
--- EQP CAØS SANTIX v4.0
--- Painel de teste para experiência própria
+-- EQP CAØS SANTIX v5.0
+-- LocalScript / ambiente de teste próprio
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local gui = Instance.new("ScreenGui")
@@ -11,21 +12,19 @@ gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
 local panel = Instance.new("Frame")
-panel.Size = UDim2.fromOffset(245, 310)
+panel.Size = UDim2.fromOffset(245, 350)
 panel.Position = UDim2.new(0.5, -122, 0.3, 0)
 panel.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
-panel.BackgroundTransparency = 0.2
+panel.BackgroundTransparency = 0.8
 panel.Parent = gui
 
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 12)
-corner.Parent = panel
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
 
-local title = Instance.new("TextLabel")
+local title = Instance.new("TextButton")
 title.Size = UDim2.new(1, 0, 0, 38)
+title.Text = "EQP CAØS SANTIX v5.0  [-]"
+title.TextColor3 = Color3.new(1,1,1)
 title.BackgroundTransparency = 1
-title.Text = "EQP CAØS SANTIX v4.0"
-title.TextColor3 = Color3.new(1, 1, 1)
 title.Parent = panel
 
 local heightBox = Instance.new("TextBox")
@@ -41,56 +40,56 @@ local function makeButton(name, y, callback)
     b.Size = UDim2.new(1, -30, 0, 32)
     b.Text = name
     b.Parent = panel
+    b.BackgroundColor3 = Color3.fromRGB(35,35,45)
+    b.TextColor3 = Color3.new(1,1,1)
     b.MouseButton1Click:Connect(callback)
     return b
 end
 
 local holdEnabled = false
 local holdConnection
+local baseY
 
-local function getCharacter()
-    return player.Character
+local function getRoot()
+    local character = player.Character
+    return character and character:FindFirstChild("HumanoidRootPart")
 end
 
 makeButton("APLICAR ALTURA", 92, function()
     local value = tonumber(heightBox.Text)
-    if not value then return end
+    local root = getRoot()
+    if not value or not root then return end
 
     value = math.clamp(value, -100, 100)
-
-    local character = getCharacter()
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-
+    baseY = root.Position.Y
     holdEnabled = true
 
-    if holdConnection then
-        holdConnection:Disconnect()
-    end
+    if holdConnection then holdConnection:Disconnect() end
 
-    local targetY = root.Position.Y + value
+    local targetY = baseY + value
 
-    holdConnection = game:GetService("RunService").Heartbeat:Connect(function()
-        if not holdEnabled or not root.Parent then return end
+    holdConnection = RunService.Heartbeat:Connect(function()
+        local currentRoot = getRoot()
+        if not holdEnabled or not currentRoot then return end
 
-        local pos = root.Position
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.CFrame = CFrame.new(pos.X, targetY, pos.Z)
+        local pos = currentRoot.Position
+        currentRoot.CFrame = CFrame.new(pos.X, targetY, pos.Z)
+        currentRoot.AssemblyLinearVelocity = Vector3.zero
     end)
 end)
 
 makeButton("SUBIR +10", 132, function()
-    local character = getCharacter()
-    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local root = getRoot()
     if root then
-        root.CFrame = root.CFrame + Vector3.new(0, 10, 0)
+        holdEnabled = false
+        root.CFrame = root.CFrame + Vector3.new(0,10,0)
     end
 end)
 
 makeButton("DETECTAR SOLO", 172, function()
-    local character = getCharacter()
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    if not root then return end
+    local root = getRoot()
+    local character = player.Character
+    if not root or not character then return end
 
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
@@ -98,11 +97,12 @@ makeButton("DETECTAR SOLO", 172, function()
 
     local result = workspace:Raycast(
         root.Position,
-        Vector3.new(0, -500, 0),
+        Vector3.new(0,-500,0),
         params
     )
 
     if result then
+        holdEnabled = false
         root.CFrame = CFrame.new(
             root.Position.X,
             result.Position.Y + 5,
@@ -113,24 +113,106 @@ end)
 
 makeButton("RECUPERAR / ZERAR", 212, function()
     holdEnabled = false
+    baseY = nil
 
     if holdConnection then
         holdConnection:Disconnect()
         holdConnection = nil
     end
 
-    local character = getCharacter()
-    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local root = getRoot()
     if root then
         root.AssemblyLinearVelocity = Vector3.zero
     end
 end)
 
-makeButton("AUTO FARM - NPC TESTE", 252, function()
-    warn("AUTO FARM: conecte aqui o sistema de NPCs da sua experiência.")
+-- Busca de NPCs para diagnóstico e seleção
+local folders = {
+    "NPCs", "Mobs", "Enemies", "Entities"
+}
+
+local selectedNPC
+local farmEnabled = false
+
+local function findNearestNPC()
+    local root = getRoot()
+    if not root then return nil end
+
+    local nearest
+    local shortest = math.huge
+
+    for _, folderName in ipairs(folders) do
+        local folder = workspace:FindFirstChild(folderName)
+
+        if folder then
+            for _, obj in ipairs(folder:GetDescendants()) do
+                if obj:IsA("Model") then
+                    local humanoid = obj:FindFirstChildOfClass("Humanoid")
+                    local npcRoot = obj:FindFirstChild("HumanoidRootPart")
+
+                    if humanoid and npcRoot and humanoid.Health > 0 then
+                        local distance =
+                            (root.Position - npcRoot.Position).Magnitude
+
+                        if distance < shortest then
+                            shortest = distance
+                            nearest = obj
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return nearest
+end
+
+local farmButton = makeButton("AUTO FARM: OFF", 252, function()
+    farmEnabled = not farmEnabled
+
+    if farmEnabled then
+        farmButton.Text = "AUTO FARM: BUSCANDO"
+        selectedNPC = findNearestNPC()
+        if selectedNPC then
+            warn("NPC encontrado:", selectedNPC:GetFullName())
+        else
+            warn("Nenhum NPC compatível encontrado.")
+        end
+    else
+        selectedNPC = nil
+        farmButton.Text = "AUTO FARM: OFF"
+    end
 end)
 
--- Arrastar painel no celular e PC
+makeButton("CENTRALIZAR", 292, function()
+    local root = getRoot()
+    if root then
+        local pos = root.Position
+        root.CFrame = CFrame.new(pos.X, pos.Y, pos.Z)
+    end
+end)
+
+-- Minimizar
+local minimized = false
+title.MouseButton1Click:Connect(function()
+    minimized = not minimized
+
+    for _, obj in ipairs(panel:GetChildren()) do
+        if obj ~= title and obj:IsA("GuiObject") then
+            obj.Visible = not minimized
+        end
+    end
+
+    panel.Size = minimized
+        and UDim2.fromOffset(245,38)
+        or UDim2.fromOffset(245,350)
+
+    title.Text = minimized
+        and "EQP CAØS SANTIX v5.0  [+]"
+        or "EQP CAØS SANTIX v5.0  [-]"
+end)
+
+-- Arrastar
 local dragging = false
 local dragStart, startPos
 
