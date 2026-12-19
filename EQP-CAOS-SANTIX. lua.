@@ -1,49 +1,36 @@
---[[
-    EQP CAØS SANTIX
-    Interface mobile para Roblox
-    Compatibilidade: Delta Mobile
-    Funções: altura, subir, recuperar,
-    minimizar e arrastar.
-]]
+--========================================
+--       EQP CAØS SANTIX
+--       Versao 2.0 - Mobile
+--========================================
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
 
-local altura = 0
+local alturaSelecionada = 0
+local alturaBase = nil
+local controleAltura = nil
+
+-- LIMPAR VERSAO ANTERIOR
+pcall(function()
+    local antigo = playerGui:FindFirstChild("EQP_CAOS_SANTIX")
+    if antigo then antigo:Destroy() end
+end)
+
+-- GUI
 local gui = Instance.new("ScreenGui")
 gui.Name = "EQP_CAOS_SANTIX"
 gui.ResetOnSpawn = false
+gui.Parent = playerGui
 
-pcall(function()
-    gui.Parent = game:GetService("CoreGui")
-end)
-
-if not gui.Parent then
-    gui.Parent = player:WaitForChild("PlayerGui")
-end
-
-local function personagem()
-    return player.Character
-end
-
-local function root()
-    local char = personagem()
-    return char and char:FindFirstChild("HumanoidRootPart")
-end
-
-local function mover(valor)
-    local hrp = root()
-    if not hrp then return end
-
-    hrp.CFrame = hrp.CFrame + Vector3.new(0, valor, 0)
-end
-
+-- PAINEL
 local frame = Instance.new("Frame")
-frame.Size = UDim2.fromOffset(245, 285)
-frame.Position = UDim2.new(0.5, -122, 0.5, -142)
+frame.Size = UDim2.fromOffset(260, 310)
+frame.Position = UDim2.new(0.5, -130, 0.5, -155)
 frame.BackgroundColor3 = Color3.fromRGB(18, 12, 28)
+frame.BackgroundTransparency = 0.8
 frame.BorderSizePixel = 0
 frame.Active = true
 frame.Parent = gui
@@ -53,31 +40,141 @@ corner.CornerRadius = UDim.new(0, 12)
 corner.Parent = frame
 
 local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(145, 55, 255)
+stroke.Color = Color3.fromRGB(170, 70, 255)
 stroke.Thickness = 2
 stroke.Parent = frame
 
-local function criarTexto(parent, texto, tamanho, posicao)
-    local label = Instance.new("TextLabel")
-    label.Size = tamanho
-    label.Position = posicao
-    label.BackgroundTransparency = 1
-    label.Text = texto
-    label.TextColor3 = Color3.new(1, 1, 1)
-    label.TextScaled = true
-    label.Font = Enum.Font.GothamBold
-    label.Parent = parent
-    return label
+-- TITULO
+local titulo = Instance.new("TextLabel")
+titulo.Size = UDim2.new(1, -45, 0, 40)
+titulo.Position = UDim2.fromOffset(8, 3)
+titulo.BackgroundTransparency = 1
+titulo.Text = "EQP CAØS SANTIX"
+titulo.TextColor3 = Color3.fromRGB(220, 170, 255)
+titulo.TextSize = 19
+titulo.Font = Enum.Font.GothamBold
+titulo.Parent = frame
+
+-- BOTAO MINIMIZAR
+local minimizar = Instance.new("TextButton")
+minimizar.Size = UDim2.fromOffset(30, 28)
+minimizar.Position = UDim2.new(1, -36, 0, 7)
+minimizar.Text = "-"
+minimizar.TextSize = 22
+minimizar.TextColor3 = Color3.new(1,1,1)
+minimizar.BackgroundColor3 = Color3.fromRGB(95, 35, 145)
+minimizar.Parent = frame
+
+local miniCorner = Instance.new("UICorner")
+miniCorner.CornerRadius = UDim.new(0, 6)
+miniCorner.Parent = minimizar
+
+-- TEXTO
+local info = Instance.new("TextLabel")
+info.Size = UDim2.new(1, -20, 0, 25)
+info.Position = UDim2.fromOffset(10, 48)
+info.BackgroundTransparency = 1
+info.Text = "ALTURA PERSONALIZADA (-50 A +50)"
+info.TextColor3 = Color3.new(1,1,1)
+info.TextSize = 12
+info.Font = Enum.Font.GothamBold
+info.Parent = frame
+
+-- CAMPO NUMERICO
+local campo = Instance.new("TextBox")
+campo.Size = UDim2.new(1, -30, 0, 42)
+campo.Position = UDim2.fromOffset(15, 78)
+campo.BackgroundColor3 = Color3.fromRGB(40, 28, 55)
+campo.TextColor3 = Color3.new(1,1,1)
+campo.PlaceholderText = "Digite: 40 ou -40"
+campo.PlaceholderColor3 = Color3.fromRGB(180, 165, 190)
+campo.Text = "0"
+campo.TextSize = 20
+campo.Font = Enum.Font.GothamBold
+campo.ClearTextOnFocus = false
+campo.Parent = frame
+
+local campoCorner = Instance.new("UICorner")
+campoCorner.CornerRadius = UDim.new(0, 8)
+campoCorner.Parent = campo
+
+-- STATUS
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -20, 0, 25)
+status.Position = UDim2.fromOffset(10, 125)
+status.BackgroundTransparency = 1
+status.Text = "Altura: 0"
+status.TextColor3 = Color3.fromRGB(210, 180, 255)
+status.TextSize = 14
+status.Font = Enum.Font.GothamBold
+status.Parent = frame
+
+-- PERSONAGEM
+local function obterRoot()
+    local char = player.Character
+    if not char then return nil end
+    return char:FindFirstChild("HumanoidRootPart")
 end
 
-local function criarBotao(texto, posicao, callback)
+local function removerControle()
+    if controleAltura then
+        controleAltura:Destroy()
+        controleAltura = nil
+    end
+end
+
+-- APLICAR ALTURA
+local function aplicarAltura()
+    local valor = tonumber(campo.Text)
+
+    if not valor then
+        status.Text = "Digite um numero valido!"
+        return
+    end
+
+    valor = math.clamp(valor, -50, 50)
+
+    local root = obterRoot()
+    if not root then
+        status.Text = "Personagem nao encontrado"
+        return
+    end
+
+    alturaSelecionada = valor
+
+    if not alturaBase then
+        alturaBase = root.Position.Y
+    end
+
+    removerControle()
+
+    local bp = Instance.new("BodyPosition")
+    bp.Name = "SantixHeightControl"
+    bp.MaxForce = Vector3.new(0, 1000000, 0)
+    bp.P = 10000
+    bp.D = 1000
+    bp.Position = Vector3.new(
+        root.Position.X,
+        alturaBase + alturaSelecionada,
+        root.Position.Z
+    )
+    bp.Parent = root
+
+    controleAltura = bp
+
+    status.Text = "Altura aplicada: " .. valor
+end
+
+-- BOTAO CRIADOR
+local function criarBotao(texto, y, callback)
     local botao = Instance.new("TextButton")
-    botao.Size = UDim2.fromOffset(205, 38)
-    botao.Position = posicao
-    botao.BackgroundColor3 = Color3.fromRGB(65, 25, 100)
-    botao.TextColor3 = Color3.new(1, 1, 1)
+    botao.Size = UDim2.new(1, -30, 0, 40)
+    botao.Position = UDim2.fromOffset(15, y)
+    botao.BackgroundColor3 = Color3.fromRGB(85, 35, 130)
+    botao.BackgroundTransparency = 0.1
     botao.Text = texto
-    botao.TextScaled = true
+    botao.TextColor3 = Color3.new(1,1,1)
+    botao.TextSize = 16
     botao.Font = Enum.Font.GothamBold
     botao.Parent = frame
 
@@ -86,74 +183,63 @@ local function criarBotao(texto, posicao, callback)
     c.Parent = botao
 
     botao.MouseButton1Click:Connect(callback)
+
     return botao
 end
 
-criarTexto(
-    frame,
-    "EQP CAØS SANTIX",
-    UDim2.fromOffset(205, 35),
-    UDim2.fromOffset(10, 5)
-)
+-- APLICAR
+criarBotao("APLICAR ALTURA", 160, aplicarAltura)
 
-local alturaLabel = criarTexto(
-    frame,
-    "ALTURA: 0",
-    UDim2.fromOffset(205, 30),
-    UDim2.fromOffset(10, 45)
-)
-
-criarBotao("ALTURA +5", UDim2.fromOffset(20, 82), function()
-    altura = math.clamp(altura + 5, -50, 50)
-    alturaLabel.Text = "ALTURA: " .. altura
-    mover(5)
+-- SUBIR
+criarBotao("SUBIR +10", 207, function()
+    local valor = tonumber(campo.Text) or alturaSelecionada
+    valor = math.clamp(valor + 10, -50, 50)
+    campo.Text = tostring(valor)
+    aplicarAltura()
 end)
 
-criarBotao("ALTURA -5", UDim2.fromOffset(20, 127), function()
-    altura = math.clamp(altura - 5, -50, 50)
-    alturaLabel.Text = "ALTURA: " .. altura
-    mover(-5)
+-- RECUPERAR
+criarBotao("RECUPERAR / ZERAR", 254, function()
+    removerControle()
+
+    alturaSelecionada = 0
+    alturaBase = nil
+    campo.Text = "0"
+
+    local root = obterRoot()
+    if root then
+        root.AssemblyLinearVelocity = Vector3.new(
+            root.AssemblyLinearVelocity.X,
+            0,
+            root.AssemblyLinearVelocity.Z
+        )
+    end
+
+    status.Text = "Controle de altura desligado"
 end)
 
-criarBotao("SUBIR", UDim2.fromOffset(20, 172), function()
-    mover(10)
-end)
-
-criarBotao("RECUPERAR", UDim2.fromOffset(20, 217), function()
-    mover(5)
-end)
-
--- Minimizar
-local minimizar = Instance.new("TextButton")
-minimizar.Size = UDim2.fromOffset(25, 25)
-minimizar.Position = UDim2.new(1, -32, 0, 7)
-minimizar.Text = "-"
-minimizar.TextScaled = true
-minimizar.BackgroundColor3 = Color3.fromRGB(100, 35, 150)
-minimizar.TextColor3 = Color3.new(1, 1, 1)
-minimizar.Parent = frame
-
+-- MINIMIZAR
 local minimizado = false
 
 minimizar.MouseButton1Click:Connect(function()
     minimizado = not minimizado
 
-    for _, objeto in ipairs(frame:GetChildren()) do
-        if objeto ~= minimizar
-            and not objeto:IsA("UICorner")
-            and not objeto:IsA("UIStroke") then
-            objeto.Visible = not minimizado
+    for _, obj in ipairs(frame:GetChildren()) do
+        if obj ~= minimizar
+            and not obj:IsA("UICorner")
+            and not obj:IsA("UIStroke") then
+            obj.Visible = not minimizado
         end
     end
 
     frame.Size = minimizado
-        and UDim2.fromOffset(245, 40)
-        or UDim2.fromOffset(245, 285)
+        and UDim2.fromOffset(260, 42)
+        or UDim2.fromOffset(260, 310)
 
     minimizar.Text = minimizado and "+" or "-"
 end)
 
--- Arrastar painel
+-- ARRASTAR NO CELULAR
 local dragging = false
 local dragStart
 local startPosition
@@ -161,6 +247,7 @@ local startPosition
 frame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch
         or input.UserInputType == Enum.UserInputType.MouseButton1 then
+
         dragging = true
         dragStart = input.Position
         startPosition = frame.Position
@@ -172,7 +259,9 @@ UserInputService.InputChanged:Connect(function(input)
         input.UserInputType == Enum.UserInputType.Touch
         or input.UserInputType == Enum.UserInputType.MouseMovement
     ) then
+
         local delta = input.Position - dragStart
+
         frame.Position = UDim2.new(
             startPosition.X.Scale,
             startPosition.X.Offset + delta.X,
@@ -188,3 +277,14 @@ UserInputService.InputEnded:Connect(function(input)
         dragging = false
     end
 end)
+
+-- LIMPAR AO REINICIAR
+player.CharacterAdded:Connect(function()
+    removerControle()
+    alturaBase = nil
+    alturaSelecionada = 0
+    campo.Text = "0"
+    status.Text = "Personagem reiniciado"
+end)
+
+print("EQP CAØS SANTIX carregado!")
