@@ -1,0 +1,190 @@
+--[[
+    EQP CAØS SANTIX
+    Interface mobile para Roblox
+    Compatibilidade: Delta Mobile
+    Funções: altura, subir, recuperar,
+    minimizar e arrastar.
+]]
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+
+local altura = 0
+local gui = Instance.new("ScreenGui")
+gui.Name = "EQP_CAOS_SANTIX"
+gui.ResetOnSpawn = false
+
+pcall(function()
+    gui.Parent = game:GetService("CoreGui")
+end)
+
+if not gui.Parent then
+    gui.Parent = player:WaitForChild("PlayerGui")
+end
+
+local function personagem()
+    return player.Character
+end
+
+local function root()
+    local char = personagem()
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function mover(valor)
+    local hrp = root()
+    if not hrp then return end
+
+    hrp.CFrame = hrp.CFrame + Vector3.new(0, valor, 0)
+end
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(245, 285)
+frame.Position = UDim2.new(0.5, -122, 0.5, -142)
+frame.BackgroundColor3 = Color3.fromRGB(18, 12, 28)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = frame
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(145, 55, 255)
+stroke.Thickness = 2
+stroke.Parent = frame
+
+local function criarTexto(parent, texto, tamanho, posicao)
+    local label = Instance.new("TextLabel")
+    label.Size = tamanho
+    label.Position = posicao
+    label.BackgroundTransparency = 1
+    label.Text = texto
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    label.Parent = parent
+    return label
+end
+
+local function criarBotao(texto, posicao, callback)
+    local botao = Instance.new("TextButton")
+    botao.Size = UDim2.fromOffset(205, 38)
+    botao.Position = posicao
+    botao.BackgroundColor3 = Color3.fromRGB(65, 25, 100)
+    botao.TextColor3 = Color3.new(1, 1, 1)
+    botao.Text = texto
+    botao.TextScaled = true
+    botao.Font = Enum.Font.GothamBold
+    botao.Parent = frame
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 8)
+    c.Parent = botao
+
+    botao.MouseButton1Click:Connect(callback)
+    return botao
+end
+
+criarTexto(
+    frame,
+    "EQP CAØS SANTIX",
+    UDim2.fromOffset(205, 35),
+    UDim2.fromOffset(10, 5)
+)
+
+local alturaLabel = criarTexto(
+    frame,
+    "ALTURA: 0",
+    UDim2.fromOffset(205, 30),
+    UDim2.fromOffset(10, 45)
+)
+
+criarBotao("ALTURA +5", UDim2.fromOffset(20, 82), function()
+    altura = math.clamp(altura + 5, -50, 50)
+    alturaLabel.Text = "ALTURA: " .. altura
+    mover(5)
+end)
+
+criarBotao("ALTURA -5", UDim2.fromOffset(20, 127), function()
+    altura = math.clamp(altura - 5, -50, 50)
+    alturaLabel.Text = "ALTURA: " .. altura
+    mover(-5)
+end)
+
+criarBotao("SUBIR", UDim2.fromOffset(20, 172), function()
+    mover(10)
+end)
+
+criarBotao("RECUPERAR", UDim2.fromOffset(20, 217), function()
+    mover(5)
+end)
+
+-- Minimizar
+local minimizar = Instance.new("TextButton")
+minimizar.Size = UDim2.fromOffset(25, 25)
+minimizar.Position = UDim2.new(1, -32, 0, 7)
+minimizar.Text = "-"
+minimizar.TextScaled = true
+minimizar.BackgroundColor3 = Color3.fromRGB(100, 35, 150)
+minimizar.TextColor3 = Color3.new(1, 1, 1)
+minimizar.Parent = frame
+
+local minimizado = false
+
+minimizar.MouseButton1Click:Connect(function()
+    minimizado = not minimizado
+
+    for _, objeto in ipairs(frame:GetChildren()) do
+        if objeto ~= minimizar
+            and not objeto:IsA("UICorner")
+            and not objeto:IsA("UIStroke") then
+            objeto.Visible = not minimizado
+        end
+    end
+
+    frame.Size = minimizado
+        and UDim2.fromOffset(245, 40)
+        or UDim2.fromOffset(245, 285)
+
+    minimizar.Text = minimizado and "+" or "-"
+end)
+
+-- Arrastar painel
+local dragging = false
+local dragStart
+local startPosition
+
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPosition = frame.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseMovement
+    ) then
+        local delta = input.Position - dragStart
+        frame.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
