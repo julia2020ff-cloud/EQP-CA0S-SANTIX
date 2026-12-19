@@ -1,11 +1,15 @@
--- EQP CAØS SANTIX v5.0
--- LocalScript / ambiente de teste próprio
+-- EQP CAØS SANTIX v5.1
+-- Painel + rastreamento automático de NPCs
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
+
+local old = player.PlayerGui:FindFirstChild("EQPCAOSSANTIX")
+if old then old:Destroy() end
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "EQPCAOSSANTIX"
 gui.ResetOnSpawn = false
@@ -14,79 +18,79 @@ gui.Parent = player:WaitForChild("PlayerGui")
 local panel = Instance.new("Frame")
 panel.Size = UDim2.fromOffset(245, 350)
 panel.Position = UDim2.new(0.5, -122, 0.3, 0)
-panel.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
-panel.BackgroundTransparency = 0.8
+panel.BackgroundColor3 = Color3.fromRGB(15,15,20)
+panel.BackgroundTransparency = 0.2
 panel.Parent = gui
 
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
+Instance.new("UICorner",panel).CornerRadius = UDim.new(0,12)
 
 local title = Instance.new("TextButton")
-title.Size = UDim2.new(1, 0, 0, 38)
-title.Text = "EQP CAØS SANTIX v5.0  [-]"
+title.Size = UDim2.new(1,0,0,38)
+title.Text = "EQP CAØS SANTIX v5.1 [-]"
 title.TextColor3 = Color3.new(1,1,1)
 title.BackgroundTransparency = 1
 title.Parent = panel
 
 local heightBox = Instance.new("TextBox")
-heightBox.Position = UDim2.fromOffset(15, 48)
-heightBox.Size = UDim2.new(1, -30, 0, 35)
+heightBox.Position = UDim2.fromOffset(15,48)
+heightBox.Size = UDim2.new(1,-30,0,35)
 heightBox.PlaceholderText = "Altura: -100 até 100"
 heightBox.Text = "0"
 heightBox.Parent = panel
 
-local function makeButton(name, y, callback)
+local function makeButton(name,y,callback)
     local b = Instance.new("TextButton")
-    b.Position = UDim2.fromOffset(15, y)
-    b.Size = UDim2.new(1, -30, 0, 32)
+    b.Position = UDim2.fromOffset(15,y)
+    b.Size = UDim2.new(1,-30,0,32)
     b.Text = name
-    b.Parent = panel
     b.BackgroundColor3 = Color3.fromRGB(35,35,45)
     b.TextColor3 = Color3.new(1,1,1)
+    b.Parent = panel
     b.MouseButton1Click:Connect(callback)
     return b
 end
-
-local holdEnabled = false
-local holdConnection
-local baseY
 
 local function getRoot()
     local character = player.Character
     return character and character:FindFirstChild("HumanoidRootPart")
 end
 
-makeButton("APLICAR ALTURA", 92, function()
+local holdEnabled = false
+local holdConnection
+
+makeButton("APLICAR ALTURA",92,function()
     local value = tonumber(heightBox.Text)
     local root = getRoot()
     if not value or not root then return end
 
-    value = math.clamp(value, -100, 100)
-    baseY = root.Position.Y
+    value = math.clamp(value,-100,100)
+    local targetY = root.Position.Y + value
     holdEnabled = true
 
     if holdConnection then holdConnection:Disconnect() end
 
-    local targetY = baseY + value
-
     holdConnection = RunService.Heartbeat:Connect(function()
-        local currentRoot = getRoot()
-        if not holdEnabled or not currentRoot then return end
+        local current = getRoot()
+        if not holdEnabled or not current then return end
 
-        local pos = currentRoot.Position
-        currentRoot.CFrame = CFrame.new(pos.X, targetY, pos.Z)
-        currentRoot.AssemblyLinearVelocity = Vector3.zero
+        current.CFrame = CFrame.new(
+            current.Position.X,
+            targetY,
+            current.Position.Z
+        )
+        current.AssemblyLinearVelocity = Vector3.zero
     end)
 end)
 
-makeButton("SUBIR +10", 132, function()
+makeButton("SUBIR +10",132,function()
     local root = getRoot()
     if root then
         holdEnabled = false
-        root.CFrame = root.CFrame + Vector3.new(0,10,0)
+        root.CFrame += Vector3.new(0,10,0)
     end
 end)
 
-makeButton("DETECTAR SOLO", 172, function()
+makeButton("DETECTAR SOLO",172,function()
     local root = getRoot()
     local character = player.Character
     if not root or not character then return end
@@ -105,34 +109,44 @@ makeButton("DETECTAR SOLO", 172, function()
         holdEnabled = false
         root.CFrame = CFrame.new(
             root.Position.X,
-            result.Position.Y + 5,
+            result.Position.Y+5,
             root.Position.Z
         )
     end
 end)
 
-makeButton("RECUPERAR / ZERAR", 212, function()
+makeButton("RECUPERAR / ZERAR",212,function()
     holdEnabled = false
-    baseY = nil
-
     if holdConnection then
         holdConnection:Disconnect()
         holdConnection = nil
     end
 
     local root = getRoot()
+    if root then root.AssemblyLinearVelocity = Vector3.zero end
+end)
+
+makeButton("CENTRALIZAR",252,function()
+    local root = getRoot()
     if root then
-        root.AssemblyLinearVelocity = Vector3.zero
+        local p = root.Position
+        root.CFrame = CFrame.new(p)
     end
 end)
 
--- Busca de NPCs para diagnóstico e seleção
-local folders = {
-    "NPCs", "Mobs", "Enemies", "Entities"
-}
-
+-- Rastreamento de NPCs
+local folders = {"NPCs","Mobs","Enemies","Entities"}
 local selectedNPC
 local farmEnabled = false
+
+local targetLabel = Instance.new("TextLabel")
+targetLabel.Position = UDim2.fromOffset(15,292)
+targetLabel.Size = UDim2.new(1,-30,0,25)
+targetLabel.BackgroundTransparency = 1
+targetLabel.TextColor3 = Color3.fromRGB(0,255,170)
+targetLabel.Text = "ALVO: NENHUM"
+targetLabel.TextScaled = true
+targetLabel.Parent = panel
 
 local function findNearestNPC()
     local root = getRoot()
@@ -140,19 +154,23 @@ local function findNearestNPC()
 
     local nearest
     local shortest = math.huge
+    local checked = {}
 
-    for _, folderName in ipairs(folders) do
-        local folder = workspace:FindFirstChild(folderName)
+    for _,name in ipairs(folders) do
+        local folder = workspace:FindFirstChild(name)
 
         if folder then
-            for _, obj in ipairs(folder:GetDescendants()) do
-                if obj:IsA("Model") then
-                    local humanoid = obj:FindFirstChildOfClass("Humanoid")
-                    local npcRoot = obj:FindFirstChild("HumanoidRootPart")
+            for _,obj in ipairs(folder:GetDescendants()) do
+                if obj:IsA("Model") and not checked[obj] then
+                    checked[obj] = true
 
-                    if humanoid and npcRoot and humanoid.Health > 0 then
+                    local hum = obj:FindFirstChildOfClass("Humanoid")
+                    local npcRoot = obj:FindFirstChild("HumanoidRootPart")
+                        or obj.PrimaryPart
+
+                    if hum and hum.Health > 0 and npcRoot then
                         local distance =
-                            (root.Position - npcRoot.Position).Magnitude
+                            (root.Position-npcRoot.Position).Magnitude
 
                         if distance < shortest then
                             shortest = distance
@@ -167,37 +185,48 @@ local function findNearestNPC()
     return nearest
 end
 
-local farmButton = makeButton("AUTO FARM: OFF", 252, function()
+local farmButton = makeButton("AUTO FARM: OFF",332,function()
     farmEnabled = not farmEnabled
 
     if farmEnabled then
-        farmButton.Text = "AUTO FARM: BUSCANDO"
-        selectedNPC = findNearestNPC()
-        if selectedNPC then
-            warn("NPC encontrado:", selectedNPC:GetFullName())
-        else
-            warn("Nenhum NPC compatível encontrado.")
-        end
+        farmButton.Text = "AUTO FARM: ON"
     else
-        selectedNPC = nil
         farmButton.Text = "AUTO FARM: OFF"
+        selectedNPC = nil
+        targetLabel.Text = "ALVO: NENHUM"
     end
 end)
 
-makeButton("CENTRALIZAR", 292, function()
-    local root = getRoot()
-    if root then
-        local pos = root.Position
-        root.CFrame = CFrame.new(pos.X, pos.Y, pos.Z)
+task.spawn(function()
+    while gui.Parent do
+        if farmEnabled then
+            local hum = selectedNPC and
+                selectedNPC:FindFirstChildOfClass("Humanoid")
+
+            local npcRoot = selectedNPC and
+                (selectedNPC:FindFirstChild("HumanoidRootPart")
+                or selectedNPC.PrimaryPart)
+
+            if not hum or hum.Health <= 0 or not npcRoot then
+                selectedNPC = findNearestNPC()
+            end
+
+            targetLabel.Text = selectedNPC
+                and ("ALVO: "..selectedNPC.Name)
+                or "ALVO: PROCURANDO..."
+        end
+
+        task.wait(0.5)
     end
 end)
 
 -- Minimizar
 local minimized = false
+
 title.MouseButton1Click:Connect(function()
     minimized = not minimized
 
-    for _, obj in ipairs(panel:GetChildren()) do
+    for _,obj in ipairs(panel:GetChildren()) do
         if obj ~= title and obj:IsA("GuiObject") then
             obj.Visible = not minimized
         end
@@ -205,14 +234,14 @@ title.MouseButton1Click:Connect(function()
 
     panel.Size = minimized
         and UDim2.fromOffset(245,38)
-        or UDim2.fromOffset(245,350)
+        or UDim2.fromOffset(245,365)
 
     title.Text = minimized
-        and "EQP CAØS SANTIX v5.0  [+]"
-        or "EQP CAØS SANTIX v5.0  [-]"
+        and "EQP CAØS SANTIX v5.1 [+]"
+        or "EQP CAØS SANTIX v5.1 [-]"
 end)
 
--- Arrastar
+-- Arrastar no celular e PC
 local dragging = false
 local dragStart, startPos
 
@@ -230,12 +259,10 @@ UIS.InputChanged:Connect(function(input)
         input.UserInputType == Enum.UserInputType.MouseMovement
         or input.UserInputType == Enum.UserInputType.Touch
     ) then
-        local delta = input.Position - dragStart
+        local delta = input.Position-dragStart
         panel.Position = UDim2.new(
-            startPos.X.Scale,
-            startPos.X.Offset + delta.X,
-            startPos.Y.Scale,
-            startPos.Y.Offset + delta.Y
+            startPos.X.Scale,startPos.X.Offset+delta.X,
+            startPos.Y.Scale,startPos.Y.Offset+delta.Y
         )
     end
 end)
