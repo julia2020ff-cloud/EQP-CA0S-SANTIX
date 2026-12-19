@@ -1,152 +1,100 @@
---========================================
--- EQP CAØS SANTIX 3.0
--- Painel mobile para Roblox
--- Experiencias proprias/autorizadas
---========================================
+-- EQP CAØS SANTIX v4.0
+-- Painel de teste para experiência própria
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
-local guiParent = player:WaitForChild("PlayerGui")
-
-local altura = 0
-local controle = nil
-local baseY = nil
-
 local gui = Instance.new("ScreenGui")
-gui.Name = "EQP_CAOS_SANTIX"
+gui.Name = "EQPCAOSSANTIX"
 gui.ResetOnSpawn = false
-gui.Parent = guiParent
+gui.Parent = player:WaitForChild("PlayerGui")
 
-local frame = Instance.new("Frame")
-frame.Size = UDim2.fromOffset(270, 365)
-frame.Position = UDim2.new(0.5, -135, 0.5, -182)
-frame.BackgroundColor3 = Color3.fromRGB(18, 10, 30)
-frame.BackgroundTransparency = 0.8
-frame.BorderSizePixel = 0
-frame.Active = true
-frame.Parent = gui
+local panel = Instance.new("Frame")
+panel.Size = UDim2.fromOffset(245, 310)
+panel.Position = UDim2.new(0.5, -122, 0.3, 0)
+panel.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+panel.BackgroundTransparency = 0.2
+panel.Parent = gui
 
 local corner = Instance.new("UICorner")
 corner.CornerRadius = UDim.new(0, 12)
-corner.Parent = frame
+corner.Parent = panel
 
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(170, 70, 255)
-stroke.Thickness = 2
-stroke.Parent = frame
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 38)
+title.BackgroundTransparency = 1
+title.Text = "EQP CAØS SANTIX v4.0"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Parent = panel
 
-local function label(text, y, height)
-    local obj = Instance.new("TextLabel")
-    obj.Size = UDim2.new(1, -20, 0, height or 30)
-    obj.Position = UDim2.fromOffset(10, y)
-    obj.BackgroundTransparency = 1
-    obj.Text = text
-    obj.TextColor3 = Color3.new(1,1,1)
-    obj.Font = Enum.Font.GothamBold
-    obj.TextSize = 15
-    obj.Parent = frame
-    return obj
+local heightBox = Instance.new("TextBox")
+heightBox.Position = UDim2.fromOffset(15, 48)
+heightBox.Size = UDim2.new(1, -30, 0, 35)
+heightBox.PlaceholderText = "Altura: -100 até 100"
+heightBox.Text = "0"
+heightBox.Parent = panel
+
+local function makeButton(name, y, callback)
+    local b = Instance.new("TextButton")
+    b.Position = UDim2.fromOffset(15, y)
+    b.Size = UDim2.new(1, -30, 0, 32)
+    b.Text = name
+    b.Parent = panel
+    b.MouseButton1Click:Connect(callback)
+    return b
 end
 
-local function button(text, y, callback)
-    local obj = Instance.new("TextButton")
-    obj.Size = UDim2.new(1, -24, 0, 38)
-    obj.Position = UDim2.fromOffset(12, y)
-    obj.BackgroundColor3 = Color3.fromRGB(85, 35, 130)
-    obj.TextColor3 = Color3.new(1,1,1)
-    obj.Text = text
-    obj.TextSize = 14
-    obj.Font = Enum.Font.GothamBold
-    obj.Parent = frame
+local holdEnabled = false
+local holdConnection
 
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 8)
-    c.Parent = obj
-
-    obj.MouseButton1Click:Connect(callback)
-    return obj
+local function getCharacter()
+    return player.Character
 end
 
-label("EQP CAØS SANTIX 3.0", 8, 32)
-label("ALTURA MANUAL (-50 A +50)", 43, 25)
+makeButton("APLICAR ALTURA", 92, function()
+    local value = tonumber(heightBox.Text)
+    if not value then return end
 
-local campo = Instance.new("TextBox")
-campo.Size = UDim2.new(1, -24, 0, 38)
-campo.Position = UDim2.fromOffset(12, 70)
-campo.BackgroundColor3 = Color3.fromRGB(45, 30, 60)
-campo.TextColor3 = Color3.new(1,1,1)
-campo.PlaceholderText = "Digite 40 ou -40"
-campo.Text = "0"
-campo.TextSize = 18
-campo.Font = Enum.Font.GothamBold
-campo.Parent = frame
+    value = math.clamp(value, -100, 100)
 
-local status = label("Status: aguardando", 112, 25)
+    local character = getCharacter()
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if not root then return end
 
-local function getRoot()
-    local char = player.Character
-    return char and char:FindFirstChild("HumanoidRootPart")
-end
+    holdEnabled = true
 
-local function stopControl()
-    if controle then
-        controle:Destroy()
-        controle = nil
-    end
-end
-
-local function applyHeight(value)
-    local root = getRoot()
-    if not root then
-        status.Text = "Personagem nao encontrado"
-        return
+    if holdConnection then
+        holdConnection:Disconnect()
     end
 
-    stopControl()
+    local targetY = root.Position.Y + value
 
-    if not baseY then
-        baseY = root.Position.Y
-    end
+    holdConnection = game:GetService("RunService").Heartbeat:Connect(function()
+        if not holdEnabled or not root.Parent then return end
 
-    altura = math.clamp(value, -50, 50)
-
-    local bp = Instance.new("BodyPosition")
-    bp.Name = "SantixHeight"
-    bp.MaxForce = Vector3.new(0, 1000000, 0)
-    bp.P = 10000
-    bp.D = 1000
-    bp.Position = Vector3.new(
-        root.Position.X,
-        baseY + altura,
-        root.Position.Z
-    )
-    bp.Parent = root
-
-    controle = bp
-    status.Text = "Altura aplicada: " .. altura
-end
-
--- 1. APLICAR ALTURA
-button("APLICAR ALTURA", 145, function()
-    local value = tonumber(campo.Text)
-    if not value then
-        status.Text = "Digite um numero valido"
-        return
-    end
-    applyHeight(value)
+        local pos = root.Position
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.CFrame = CFrame.new(pos.X, targetY, pos.Z)
+    end)
 end)
 
--- 2. DETECTAR SOLO
-button("DETECTAR SOLO", 190, function()
-    local root = getRoot()
+makeButton("SUBIR +10", 132, function()
+    local character = getCharacter()
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    if root then
+        root.CFrame = root.CFrame + Vector3.new(0, 10, 0)
+    end
+end)
+
+makeButton("DETECTAR SOLO", 172, function()
+    local character = getCharacter()
+    local root = character and character:FindFirstChild("HumanoidRootPart")
     if not root then return end
 
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = {player.Character}
+    params.FilterDescendantsInstances = {character}
 
     local result = workspace:Raycast(
         root.Position,
@@ -155,72 +103,53 @@ button("DETECTAR SOLO", 190, function()
     )
 
     if result then
-        status.Text = "Solo detectado: " ..
-            math.floor(result.Distance) .. " studs"
-    else
-        status.Text = "Nenhum solo encontrado"
+        root.CFrame = CFrame.new(
+            root.Position.X,
+            result.Position.Y + 5,
+            root.Position.Z
+        )
     end
 end)
 
--- 3. SUBIR
-button("SUBIR +10", 235, function()
-    local root = getRoot()
-    if not root then return end
+makeButton("RECUPERAR / ZERAR", 212, function()
+    holdEnabled = false
 
-    local value = tonumber(campo.Text) or altura
-    value = math.clamp(value + 10, -50, 50)
-    campo.Text = tostring(value)
-    applyHeight(value)
-end)
+    if holdConnection then
+        holdConnection:Disconnect()
+        holdConnection = nil
+    end
 
--- 4. RECUPERAR
-button("RECUPERAR / ZERAR", 280, function()
-    stopControl()
-
-    local root = getRoot()
+    local character = getCharacter()
+    local root = character and character:FindFirstChild("HumanoidRootPart")
     if root then
         root.AssemblyLinearVelocity = Vector3.zero
     end
-
-    altura = 0
-    baseY = nil
-    campo.Text = "0"
-    status.Text = "Controle desligado"
 end)
 
--- 5. CENTRALIZAR
-button("CENTRALIZAR", 325, function()
-    local root = getRoot()
-    if not root then return end
-
-    local pos = root.Position
-    root.CFrame = CFrame.new(
-        Vector3.new(pos.X, pos.Y, pos.Z)
-    )
-    status.Text = "Personagem centralizado"
+makeButton("AUTO FARM - NPC TESTE", 252, function()
+    warn("AUTO FARM: conecte aqui o sistema de NPCs da sua experiência.")
 end)
 
--- ARRASTAR PAINEL
+-- Arrastar painel no celular e PC
 local dragging = false
-local dragStart
-local startPos
+local dragStart, startPos
 
-frame.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
         dragStart = input.Position
-        startPos = frame.Position
+        startPos = panel.Position
     end
 end)
 
 UIS.InputChanged:Connect(function(input)
     if dragging and (
-        input.UserInputType == Enum.UserInputType.Touch
-        or input.UserInputType == Enum.UserInputType.MouseMovement
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
     ) then
         local delta = input.Position - dragStart
-        frame.Position = UDim2.new(
+        panel.Position = UDim2.new(
             startPos.X.Scale,
             startPos.X.Offset + delta.X,
             startPos.Y.Scale,
@@ -230,16 +159,8 @@ UIS.InputChanged:Connect(function(input)
 end)
 
 UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch
-        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
         dragging = false
     end
 end)
-
-player.CharacterAdded:Connect(function()
-    stopControl()
-    baseY = nil
-    altura = 0
-end)
-
-print("EQP CAØS SANTIX 3.0 carregado")
