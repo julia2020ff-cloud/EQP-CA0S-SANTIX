@@ -1,241 +1,280 @@
--- EQP CAØS SANTIX
--- Painel de testes locais
+-- EQP CAØS SANTIX v5.2
+-- ARON SOULS | Painel roxo
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local old = playerGui:FindFirstChild("EQPCAOSSANTIX")
+if old then old:Destroy() end
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "EQPCAOSSANTIX"
 gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
+gui.Parent = playerGui
+
+local purple = Color3.fromRGB(91, 45, 145)
+local dark = Color3.fromRGB(20, 12, 32)
+local lilac = Color3.fromRGB(205, 165, 255)
 
 local panel = Instance.new("Frame")
-panel.Size = UDim2.fromOffset(260, 410)
-panel.Position = UDim2.new(0.5, -130, 0.3, 0)
-panel.BackgroundColor3 = Color3.fromRGB(15, 15, 22)
-panel.BackgroundTransparency = 0.12
+panel.Size = UDim2.fromOffset(270, 390)
+panel.Position = UDim2.new(0.5, -135, 0.3, 0)
+panel.BackgroundColor3 = dark
+panel.BackgroundTransparency = 0.08
 panel.Parent = gui
 
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
 
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(120, 60, 255)
-stroke.Thickness = 1.5
-stroke.Parent = panel
+local outline = Instance.new("UIStroke")
+outline.Color = purple
+outline.Thickness = 2
+outline.Parent = panel
 
-local function label(text, y, height)
-    local obj = Instance.new("TextLabel")
-    obj.Size = UDim2.new(1, -20, 0, height or 30)
-    obj.Position = UDim2.fromOffset(10, y)
-    obj.BackgroundTransparency = 1
-    obj.Text = text
-    obj.TextColor3 = Color3.new(1, 1, 1)
-    obj.TextSize = 14
-    obj.Font = Enum.Font.GothamBold
-    obj.Parent = panel
-    return obj
-end
+local title = Instance.new("TextButton")
+title.Size = UDim2.new(1, 0, 0, 42)
+title.BackgroundTransparency = 1
+title.Text = "EQP CAØS SANTIX  [-]"
+title.TextColor3 = lilac
+title.TextSize = 17
+title.Font = Enum.Font.GothamBold
+title.Parent = panel
 
-label("EQP CAØS SANTIX", 5, 35)
-
-local heightBox = Instance.new("TextBox")
-heightBox.Position = UDim2.fromOffset(15, 45)
-heightBox.Size = UDim2.new(1, -30, 0, 34)
-heightBox.BackgroundColor3 = Color3.fromRGB(35, 35, 48)
-heightBox.TextColor3 = Color3.new(1, 1, 1)
-heightBox.PlaceholderText = "Altura: -100 até 100"
-heightBox.Text = "0"
-heightBox.Parent = panel
-Instance.new("UICorner", heightBox).CornerRadius = UDim.new(0, 7)
+local subtitle = Instance.new("TextLabel")
+subtitle.Position = UDim2.fromOffset(0, 37)
+subtitle.Size = UDim2.new(1, 0, 0, 20)
+subtitle.BackgroundTransparency = 1
+subtitle.Text = "ARON SOULS"
+subtitle.TextColor3 = Color3.fromRGB(165, 125, 210)
+subtitle.TextSize = 11
+subtitle.Font = Enum.Font.GothamBold
+subtitle.Parent = panel
 
 local function getRoot()
-    local char = player.Character
-    return char and char:FindFirstChild("HumanoidRootPart")
+    local character = player.Character
+    return character and character:FindFirstChild("HumanoidRootPart")
 end
 
-local function makeButton(text, y, callback)
-    local b = Instance.new("TextButton")
-    b.Position = UDim2.fromOffset(15, y)
-    b.Size = UDim2.new(1, -30, 0, 32)
-    b.BackgroundColor3 = Color3.fromRGB(45, 35, 75)
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Text = text
-    b.TextSize = 13
-    b.Font = Enum.Font.GothamBold
-    b.Parent = panel
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
-    b.MouseButton1Click:Connect(callback)
-    return b
+local originalCFrame = nil
+
+local function savePosition()
+    local root = getRoot()
+    if root and not originalCFrame then
+        originalCFrame = root.CFrame
+    end
 end
 
-local holdEnabled = false
-local holdConnection
-
-makeButton("APLICAR ALTURA", 88, function()
-    local root = getRoot()
-    local value = tonumber(heightBox.Text)
-    if not root or not value then return end
-
-    value = math.clamp(value, -100, 100)
-    local targetY = root.Position.Y + value
-
-    holdEnabled = true
-    if holdConnection then
-        holdConnection:Disconnect()
-    end
-
-    holdConnection = RunService.Heartbeat:Connect(function()
-        local current = getRoot()
-        if not holdEnabled or not current then return end
-
-        local pos = current.Position
-        current.CFrame = CFrame.new(pos.X, targetY, pos.Z)
-    end)
-end)
-
-makeButton("SUBIR +10", 128, function()
-    local root = getRoot()
-    if root then
-        root.CFrame = root.CFrame + Vector3.new(0, 10, 0)
-    end
-end)
-
-makeButton("DETECTAR SOLO", 168, function()
+local function moveHeight(amount)
     local root = getRoot()
     if not root then return end
 
-    local params = RaycastParams.new()
-    params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = {player.Character}
+    savePosition()
 
-    local result = workspace:Raycast(
-        root.Position,
-        Vector3.new(0, -500, 0),
-        params
-    )
+    local base = originalCFrame
+    if not base then return end
 
-    if result then
-        root.CFrame = CFrame.new(
-            root.Position.X,
-            result.Position.Y + 5,
-            root.Position.Z
-        )
-    end
+    root.CFrame = base + Vector3.new(0, amount, 0)
+end
+
+local function makeButton(text, x, y, callback)
+    local button = Instance.new("TextButton")
+    button.Position = UDim2.fromOffset(x, y)
+    button.Size = UDim2.fromOffset(112, 34)
+    button.BackgroundColor3 = purple
+    button.TextColor3 = Color3.new(1, 1, 1)
+    button.Text = text
+    button.TextSize = 12
+    button.Font = Enum.Font.GothamBold
+    button.Parent = panel
+
+    Instance.new("UICorner", button).CornerRadius =
+        UDim.new(0, 8)
+
+    button.MouseButton1Click:Connect(callback)
+    return button
+end
+
+local status = Instance.new("TextLabel")
+status.Position = UDim2.fromOffset(10, 65)
+status.Size = UDim2.new(1, -20, 0, 25)
+status.BackgroundTransparency = 1
+status.Text = "ALTURA: ORIGINAL"
+status.TextColor3 = lilac
+status.TextSize = 12
+status.Font = Enum.Font.GothamBold
+status.Parent = panel
+
+makeButton("DESCER -10", 15, 100, function()
+    moveHeight(-10)
+    status.Text = "ALTURA: -10"
 end)
 
-makeButton("CENTRALIZAR", 208, function()
+makeButton("SUBIR +10", 143, 100, function()
+    moveHeight(10)
+    status.Text = "ALTURA: +10"
+end)
+
+makeButton("DESCER -20", 15, 143, function()
+    moveHeight(-20)
+    status.Text = "ALTURA: -20"
+end)
+
+makeButton("SUBIR +20", 143, 143, function()
+    moveHeight(20)
+    status.Text = "ALTURA: +20"
+end)
+
+makeButton("DESCER -30", 15, 186, function()
+    moveHeight(-30)
+    status.Text = "ALTURA: -30"
+end)
+
+makeButton("SUBIR +30", 143, 186, function()
+    moveHeight(30)
+    status.Text = "ALTURA: +30"
+end)
+
+local restore = Instance.new("TextButton")
+restore.Position = UDim2.fromOffset(15, 235)
+restore.Size = UDim2.new(1, -30, 0, 36)
+restore.BackgroundColor3 = Color3.fromRGB(115, 65, 170)
+restore.Text = "RESTAURAR POSIÇÃO ORIGINAL"
+restore.TextColor3 = Color3.new(1, 1, 1)
+restore.TextSize = 12
+restore.Font = Enum.Font.GothamBold
+restore.Parent = panel
+
+Instance.new("UICorner", restore).CornerRadius =
+    UDim.new(0, 8)
+
+restore.MouseButton1Click:Connect(function()
     local root = getRoot()
-    if root then
-        root.CFrame = CFrame.new(0, root.Position.Y, 0)
+
+    if root and originalCFrame then
+        root.CFrame = originalCFrame
+        originalCFrame = nil
+        status.Text = "ALTURA: ORIGINAL"
     end
 end)
 
-makeButton("RECUPERAR / ZERAR", 248, function()
-    holdEnabled = false
+-- Detector de NPCs
+local targetLabel = Instance.new("TextLabel")
+targetLabel.Position = UDim2.fromOffset(10, 285)
+targetLabel.Size = UDim2.new(1, -20, 0, 30)
+targetLabel.BackgroundTransparency = 1
+targetLabel.Text = "ALVO: NENHUM"
+targetLabel.TextColor3 = Color3.fromRGB(190, 145, 255)
+targetLabel.TextSize = 12
+targetLabel.Font = Enum.Font.GothamBold
+targetLabel.Parent = panel
 
-    if holdConnection then
-        holdConnection:Disconnect()
-        holdConnection = nil
-    end
-end)
+local folders = {"NPCs", "Mobs", "Enemies", "Entities"}
 
-local targetLabel = label("NPC: procurando...", 290, 30)
-
-local function findNPC()
+local function findNearestNPC()
     local root = getRoot()
     if not root then return nil end
 
-    local nearest
-    local nearestDistance = math.huge
+    local nearest = nil
+    local shortest = math.huge
 
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("Model") and obj ~= player.Character then
-            local hum = obj:FindFirstChildOfClass("Humanoid")
-            local npcRoot = obj:FindFirstChild("HumanoidRootPart")
-                or obj.PrimaryPart
+    for _, folderName in ipairs(folders) do
+        local folder = workspace:FindFirstChild(folderName)
 
-            if hum and npcRoot and hum.Health > 0 then
-                local distance = (root.Position - npcRoot.Position).Magnitude
+        if folder then
+            for _, obj in ipairs(folder:GetDescendants()) do
+                if obj:IsA("Model") then
+                    local hum = obj:FindFirstChildOfClass("Humanoid")
+                    local npcRoot =
+                        obj:FindFirstChild("HumanoidRootPart")
+                        or obj.PrimaryPart
 
-                if distance < nearestDistance then
-                    nearestDistance = distance
-                    nearest = obj
+                    if hum and hum.Health > 0 and npcRoot then
+                        local distance =
+                            (root.Position - npcRoot.Position).Magnitude
+
+                        if distance < shortest then
+                            shortest = distance
+                            nearest = obj
+                        end
+                    end
                 end
             end
         end
     end
 
-    return nearest, nearestDistance
+    return nearest
 end
 
-local scanning = true
-
 task.spawn(function()
-    while scanning do
-        local npc, distance = findNPC()
+    while gui.Parent do
+        local npc = findNearestNPC()
 
-        if npc then
-            targetLabel.Text = "NPC: " .. npc.Name
-                .. " | " .. math.floor(distance) .. " studs"
-        else
-            targetLabel.Text = "NPC: nenhum encontrado"
-        end
+        targetLabel.Text = npc
+            and ("ALVO: " .. npc.Name)
+            or "ALVO: NENHUM"
 
         task.wait(1)
     end
 end)
 
-makeButton("MINIMIZAR / RESTAURAR", 335, function()
-    local minimized = panel.Size.Y.Offset > 60
+-- Minimizar e restaurar
+local minimized = false
 
-    panel.Size = minimized
-        and UDim2.fromOffset(260, 410)
-        or UDim2.fromOffset(260, 55)
+title.MouseButton1Click:Connect(function()
+    minimized = not minimized
 
-    for _, child in ipairs(panel:GetChildren()) do
-        if child ~= stroke and child ~= panel:FindFirstChildOfClass("UICorner") then
-            if child:IsA("GuiObject") and child ~= panel then
-                child.Visible = minimized
-            end
+    for _, obj in ipairs(panel:GetChildren()) do
+        if obj:IsA("GuiObject") and obj ~= title then
+            obj.Visible = not minimized
         end
     end
+
+    panel.Size = minimized
+        and UDim2.fromOffset(270, 42)
+        or UDim2.fromOffset(270, 390)
+
+    title.Text = minimized
+        and "EQP CAØS SANTIX [+]"
+        or "EQP CAØS SANTIX [-]"
 end)
 
--- Arrastar painel
+-- Arrastar pelo título
 local dragging = false
-local dragStart, startPosition
+local dragStart
+local startPos
 
-panel.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
         dragging = true
         dragStart = input.Position
-        startPosition = panel.Position
+        startPos = panel.Position
     end
 end)
 
 UIS.InputChanged:Connect(function(input)
     if dragging and (
-        input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch
+        input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseMovement
     ) then
         local delta = input.Position - dragStart
+
         panel.Position = UDim2.new(
-            startPosition.X.Scale,
-            startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale,
-            startPosition.Y.Offset + delta.Y
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
         )
     end
 end)
 
 UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
         dragging = false
     end
 end)
 
-print("EQP CAØS SANTIX carregado!")
+print("EQP CAØS SANTIX v5.2 carregado")
