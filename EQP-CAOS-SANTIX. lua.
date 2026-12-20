@@ -106,7 +106,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.4</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.5</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -411,6 +411,20 @@ local tool=ch and ch:FindFirstChildOfClass("Tool")
 if tool then pcall(function() tool:Activate() end) end
 end
 
+-- aciona o botão real do jogo que está embaixo do toque (além do toque na tela)
+function SX.sigTap(x,y)
+local _,_,tb=SX.aim()
+local b=tb or slots.attack.bound
+if not (b and b.Parent) then return end
+local gy=y-GS:GetGuiInset().Y
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+
 -- método SEGURAR: mantém o dedo apertado no ⚔️ (jogos que atacam enquanto segura)
 function SX.holdStop()
 local h=held
@@ -449,7 +463,14 @@ end
 -- relatório pro botão TESTAR
 function SX.report()
 local x,y,tb,cov=SX.aim()
-local s=string.format("⚔️ (%d,%d) • botão: %s • por cima: %s • %s",x,y,tb and tb.Name or "nenhum",cov and "SCRIPT" or "livre",SX.names[SX.mode])
+local info=""
+if tb and getconnections then
+for _,p in ipairs({{"Activated","A"},{"MouseButton1Down","D"},{"MouseButton1Click","C"},{"InputBegan","I"},{"TouchTap","T"}}) do
+local ok,c=pcall(function() return #getconnections(tb[p[1]]) end)
+if ok then info=info..p[2]..c.." " end
+end
+end
+local s=string.format("⚔️ (%d,%d) • %s • %s • %s",x,y,tb and tb.Name or "sem botão",cov and "SCRIPT em cima" or "livre",info)
 print("[SANTIX] "..s)
 return s,x,y
 end
@@ -473,9 +494,10 @@ end
 return
 end
 do
+if k=="attack" then SX.sigTap(x,y) end
 pressAt(x,y,(k=="attack") and SX.hold or SKILL_HOLD)
 local sb=slots[k].bound
-if sb and sb.Parent and firesignal and not slots[k].pos then
+if k~="attack" and sb and sb.Parent and firesignal and not slots[k].pos then
 pcall(function() firesignal(sb.MouseButton1Click) end)
 pcall(function() firesignal(sb.Activated) end)
 end
@@ -526,7 +548,13 @@ end)
 task.spawn(function()
 while gui.Parent do
 if master and slots.attack.on and not forgeActive then
+if SX.mode==4 then
+pcall(SX.holdTick)
+else
 locked("attack")
+end
+else
+SX.holdStop()
 end
 task.wait(SX.wait)
 end
@@ -1483,17 +1511,19 @@ statusLabel.Text=s
 if showTap then showTap(x,y) end
 task.spawn(locked,"attack")
 end)
-local SPD={{"NORMAL",100,0.5,0.1},{"RÁPIDO",200,0.25,0.05},{"EXTREMO",400,0.12,0.03}}
+local SPD={{"NORMAL",100,0.5,0.1},{"RÁPIDO",200,0.25,0.05},{"EXTREMO",400,0.12,0.03},{"SEGURAR",0,0.1,0.1}}
 local spdBtn
 local function setSpeed(i)
 SX.sp=i
 local v=SPD[i]
 SX.wait=v[3]
 SX.hold=v[4]
-spdBtn.Text="⚡ ESPADA "..v[1].." "..v[2].."%"
+SX.mode=(i==4) and 4 or 1
+if i~=4 then SX.holdStop() end
+spdBtn.Text=(i==4) and "⚡ ESPADA SEGURAR" or ("⚡ ESPADA "..v[1].." "..v[2].."%")
 end
 spdBtn=btn("",RX,160,175,30,function()
-setSpeed(SX.sp%3+1)
+setSpeed(SX.sp%4+1)
 end)
 setSpeed(1)
 local cdBox=box("⏱️ Intervalo habilidades (s)",tostring(SKILL_TICK),0,196,175,30)
@@ -1735,7 +1765,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.4 carregado")
+print("[SANTIX] v7.5 carregado")
 -- FIM
 
 end)
