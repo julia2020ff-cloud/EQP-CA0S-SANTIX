@@ -15,7 +15,7 @@ gui.Name = "EQPCAOSSANTIX"
 gui.ResetOnSpawn = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local PANEL_FULL = UDim2.fromOffset(245, 380)
+local PANEL_FULL = UDim2.fromOffset(245, 540)
 local PANEL_MINI = UDim2.fromOffset(245, 38)
 
 local panel = Instance.new("Frame")
@@ -288,6 +288,150 @@ task.spawn(function()
         end
 
         task.wait(ATTACK_DELAY)
+    end
+end)
+
+----------------------------------------------------------------
+-- AUTO CLIQUE
+-- Toque em "ESCOLHER BOTÕES", depois toque nos botões do jogo
+-- que quer repetir (habilidades, ataque etc.)
+----------------------------------------------------------------
+local VIM = game:GetService("VirtualInputManager")
+local GuiService = game:GetService("GuiService")
+
+local CLICK_DELAY = 0.25 -- intervalo entre as rodadas de cliques
+local clickTargets = {}
+local autoClickEnabled = false
+local picking = false
+
+local function pressButton(btn)
+    if not btn or not btn.Parent or not btn.Visible then return end
+
+    local inset = GuiService:GetGuiInset()
+    local pos = btn.AbsolutePosition + btn.AbsoluteSize / 2
+    local x, y = pos.X + inset.X, pos.Y + inset.Y
+
+    pcall(function()
+        if UIS.TouchEnabled then
+            VIM:SendTouchEvent(1, 0, x, y)
+            task.wait(0.03)
+            VIM:SendTouchEvent(1, 2, x, y)
+        else
+            VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
+            task.wait(0.03)
+            VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
+        end
+    end)
+end
+
+local autoClickButton
+autoClickButton = makeButton("AUTO CLIQUE: OFF",372,function()
+    autoClickEnabled = not autoClickEnabled
+    autoClickButton.Text = autoClickEnabled
+        and "AUTO CLIQUE: ON"
+        or "AUTO CLIQUE: OFF"
+end)
+
+local pickButton
+local function updatePickText()
+    pickButton.Text = (picking and "ESCOLHENDO... (" or "ESCOLHER BOTÕES (")
+        ..#clickTargets..")"
+end
+
+pickButton = makeButton("ESCOLHER BOTÕES (0)",412,function()
+    picking = not picking
+    updatePickText()
+end)
+
+makeButton("LIMPAR BOTÕES",452,function()
+    clickTargets = {}
+    picking = false
+    updatePickText()
+end)
+
+-- Detecta sozinho os botões do lado direito da tela
+local function reallyVisible(obj)
+    local current = obj
+    while current and current ~= player.PlayerGui do
+        if current:IsA("GuiObject") and not current.Visible then
+            return false
+        end
+        if current:IsA("ScreenGui") and not current.Enabled then
+            return false
+        end
+        current = current.Parent
+    end
+    return true
+end
+
+makeButton("DETECTAR AUTOMÁTICO",492,function()
+    local screen = workspace.CurrentCamera.ViewportSize
+    local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
+
+    for _,obj in ipairs(player.PlayerGui:GetDescendants()) do
+        if obj:IsA("GuiButton")
+        and not obj:IsDescendantOf(gui)
+        and not (touchGui and obj:IsDescendantOf(touchGui))
+        and reallyVisible(obj) then
+            local size = obj.AbsoluteSize
+            local center = obj.AbsolutePosition + size / 2
+
+            local inRightSide = center.X / screen.X > 0.65
+                and center.Y / screen.Y > 0.3
+            local goodSize = size.X >= 30 and size.X <= screen.X * 0.15
+
+            if inRightSide and goodSize
+            and not table.find(clickTargets, obj) then
+                table.insert(clickTargets, obj)
+                print("[SANTIX] botão detectado:", obj:GetFullName())
+            end
+        end
+    end
+
+    updatePickText()
+end)
+
+UIS.InputBegan:Connect(function(input)
+    if not picking then return end
+    if input.UserInputType ~= Enum.UserInputType.Touch
+    and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+        return
+    end
+
+    local objs = player.PlayerGui:GetGuiObjectsAtPosition(
+        input.Position.X,
+        input.Position.Y
+    )
+
+    -- toque no próprio painel não conta
+    for _,obj in ipairs(objs) do
+        if obj:IsDescendantOf(gui) then return end
+    end
+
+    local obj = objs[1]
+    if not obj then return end
+
+    local target = obj:IsA("GuiButton") and obj
+        or obj:FindFirstAncestorWhichIsA("GuiButton")
+        or obj
+
+    if not table.find(clickTargets, target) then
+        table.insert(clickTargets, target)
+        updatePickText()
+    end
+end)
+
+task.spawn(function()
+    while gui.Parent do
+        if autoClickEnabled then
+            for _,btn in ipairs(clickTargets) do
+                if not autoClickEnabled then break end
+                pressButton(btn)
+                task.wait(0.05)
+            end
+        end
+
+        task.wait(CLICK_DELAY)
     end
 end)
 
