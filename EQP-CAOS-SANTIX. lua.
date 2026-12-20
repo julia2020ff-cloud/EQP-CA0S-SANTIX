@@ -142,19 +142,19 @@ local master=false
 local masterBtn
 local function setMaster(v)
 master=v
-masterBtn.Text=v and "🖱️ AUTO CLIQUE: ON" or "🖱️ AUTO CLIQUE: OFF"
+masterBtn.Text=v and "▶️ INICIAR: ON" or "▶️ INICIAR: OFF"
 masterBtn.BackgroundColor3=v and ON or OFF
 end
-masterBtn=btn("🖱️ AUTO CLIQUE: OFF",15,8,150,30,function()
+masterBtn=btn("▶️ INICIAR: OFF",15,8,150,30,function()
 setMaster(not master)
 end)
 
 local order={"attack","skill1","skill2","skill3"}
 local slots={
-attack={label="⚔️\nATAQUE",x=15,y=44},
-skill1={label="🌀\nHAB 2",x=95,y=44},
-skill2={label="⚡\nHAB 3",x=15,y=98},
-skill3={label="💥\nULTI 4",x=95,y=98}}
+attack={label="🖱️\nAUTO CLIQUE",x=15,y=44},
+skill1={label="🌀\nHABILIDADE 2",x=95,y=44},
+skill2={label="⚡\nHABILIDADE 3",x=15,y=98},
+skill3={label="💥\nHABILIDADE 4",x=95,y=98}}
 
 local function setSlot(k,v)
 slots[k].on=v
@@ -166,6 +166,7 @@ s.on=false
 s.ui=btn(s.label,s.x,s.y,70,48,function()
 setSlot(k,not s.on)
 end)
+s.ui.TextSize=10
 end
 
 local function pressAt(x,y,h,id)
@@ -324,7 +325,7 @@ end)
 
 -- 🎯 CAPTURAR HABILIDADES (toque em cada botão do jogo)
 local capSeq={"skill1","skill2","skill3"}
-local capNames={skill1="HAB 2",skill2="HAB 3",skill3="ULTI 4"}
+local capNames={skill1="HABILIDADE 2",skill2="HABILIDADE 3",skill3="HABILIDADE 4"}
 local capIdx=0
 local capSkBtn
 capSkBtn=btn("🎯 CAPTURAR HABS",15,290,150,28,function()
