@@ -261,7 +261,8 @@ skill1={label="🌀\nHABILIDADE 2",x=92,y=42},
 skill2={label="⚡\nHABILIDADE 3",x=0,y=100},
 skill3={label="💥\nHABILIDADE 4",x=92,y=100}}
 
-local refreshAC
+local refreshAC,showTap,bindAttack
+local acCount,lastAB=0,-99
 local function setSlot(k,v)
 slots[k].on=v
 slots[k].ui.BackgroundColor3=v and ACC or OFF
@@ -290,8 +291,18 @@ end
 end)
 end
 
-local function slotPos(k)
+local function centerOf(o)
+local sg=o:FindFirstAncestorOfClass("ScreenGui")
+local ins=(sg and sg.IgnoreGuiInset) and Vector2.zero or GS:GetGuiInset()
+return o.AbsolutePosition+o.AbsoluteSize/2+ins
+end
+local function slotPos(k,noAt)
 if slots[k].pos then return slots[k].pos.X,slots[k].pos.Y end
+local a=(not noAt) and slots[k].at
+if a and a.Parent then
+local c=centerOf(a)
+return c.X,c.Y
+end
 local b=slots[k].bound
 if b and b.Parent then
 local c=b.AbsolutePosition+b.AbsoluteSize/2+GS:GetGuiInset()
@@ -304,6 +315,10 @@ end
 local findUltBtn
 local function pressSlot(k)
 local x,y=slotPos(k)
+if k=="attack" then
+acCount=acCount+1
+if showTap then showTap(x,y) end
+end
 if k=="skill3" then
 pressAt(x,y,ULT_HOLD)
 local ub=(not slots[k].pos) and findUltBtn and findUltBtn()
@@ -348,6 +363,10 @@ local forgeActive=false
 task.spawn(function()
 while gui.Parent do
 if slots.attack.on and not forgeActive then
+if bindAttack and not slots.attack.pos and not (slots.attack.at and slots.attack.at.Parent) and os.clock()-lastAB>10 then
+lastAB=os.clock()
+pcall(bindAttack)
+end
 if UIS.TouchEnabled then
 pcall(pressSlot,"attack")
 else
@@ -436,6 +455,29 @@ print("[SANTIX] "..k.." =",best:GetFullName())
 end
 end
 return found
+end
+
+bindAttack=function()
+local sc=workspace.CurrentCamera.ViewportSize
+local touch=player.PlayerGui:FindFirstChild("TouchGui")
+local best,bd=nil,0.06
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not o:IsDescendantOf(gui)
+and not (touch and o:IsDescendantOf(touch))
+and o.AbsoluteSize.X>=30 and o.AbsoluteSize.X<=250 and visible(o) then
+local c=centerOf(o)
+local d=(Vector2.new(c.X/sc.X,c.Y/sc.Y)-SLOT_POS.attack).Magnitude
+if d<bd then
+best=o
+bd=d
+end
+end
+end
+if best then
+if slots.attack.at~=best then print("[SANTIX] botão de ataque =",best:GetFullName()) end
+slots.attack.at=best
+end
+return best
 end
 
 btn("🔍 AJUSTAR BOTÕES",RX,0,175,32,function()
@@ -874,7 +916,7 @@ end
 return forgeMark
 end
 local function forgeClick()
-local x,y=slotPos("attack")
+local x,y=slotPos("attack",true)
 pressAt(x,y,0.03,4)
 statusLabel.Text="🔨 forja: toquei!"
 end
@@ -1252,7 +1294,7 @@ end)
 return b,st
 end
 
-local bubble=makeFloat("👑",46,UDim2.new(1,-62,0.3,0),function()
+local bubble=makeFloat("👺",46,UDim2.new(1,-62,0.3,0),function()
 holder.Visible=not holder.Visible
 end)
 bubble.BackgroundColor3=Color3.fromRGB(135,65,225)
@@ -1270,6 +1312,36 @@ refreshAC()
 
 minBtn.MouseButton1Click:Connect(function()
 holder.Visible=false
+end)
+
+-- 🔴 pontinho vermelho mostra onde cada toque do auto clique cai
+local mk=new("Frame",{Size=UDim2.fromOffset(28,28),AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=Color3.fromRGB(255,60,90),BackgroundTransparency=1,ZIndex=60},gui)
+round(mk,14)
+local showMarks=true
+local TS=game:GetService("TweenService")
+showTap=function(x,y)
+if not showMarks or not mk.Parent then return end
+local ins=gui.IgnoreGuiInset and Vector2.zero or GS:GetGuiInset()
+mk.Position=UDim2.fromOffset(x-ins.X,y-ins.Y)
+mk.BackgroundTransparency=0.1
+TS:Create(mk,TweenInfo.new(0.25),{BackgroundTransparency=1}):Play()
+end
+local keep=content
+content=pages.COMBATE
+local mkBtn
+mkBtn=btn("👁️ VER TOQUES: ON",0,160,175,30,function()
+showMarks=not showMarks
+mkBtn.Text=showMarks and "👁️ VER TOQUES: ON" or "👁️ VER TOQUES: OFF"
+mkBtn.BackgroundColor3=showMarks and ACC or OFF
+end)
+mkBtn.BackgroundColor3=ACC
+content=keep
+
+task.spawn(function()
+while gui.Parent do
+task.wait(0.5)
+acBtn.Text=slots.attack.on and ("🖱️\n"..acCount) or "🖱️\nAUTO"
+end
 end)
 end
 closeBtn.MouseButton1Click:Connect(function()
