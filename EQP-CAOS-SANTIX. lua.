@@ -218,6 +218,41 @@ local function findNearestNPC()
     return nearest
 end
 
+-- Alternativa: procura inimigos em qualquer lugar do jogo
+-- (qualquer Humanoid vivo que não seja jogador)
+local function findNearestNPCAnywhere()
+    local root = getRoot()
+    if not root then return nil end
+
+    local nearest
+    local shortest = math.huge
+
+    for _,hum in ipairs(workspace:GetDescendants()) do
+        if hum:IsA("Humanoid") and hum.Health > 0 then
+            local model = hum.Parent
+
+            if model
+            and model:IsA("Model")
+            and model ~= player.Character
+            and not Players:GetPlayerFromCharacter(model) then
+                local npcRoot = getNpcRoot(model)
+
+                if npcRoot then
+                    local distance =
+                        (root.Position - npcRoot.Position).Magnitude
+
+                    if distance < shortest then
+                        shortest = distance
+                        nearest = model
+                    end
+                end
+            end
+        end
+    end
+
+    return nearest
+end
+
 local farmButton
 farmButton = makeButton("AUTO FARM: OFF",332,function()
     farmEnabled = not farmEnabled
@@ -245,7 +280,7 @@ task.spawn(function()
                 or not hum
                 or hum.Health <= 0
                 or not npcRoot then
-                selectedNPC = findNearestNPC()
+                selectedNPC = findNearestNPC() or findNearestNPCAnywhere()
             end
 
             targetLabel.Text = selectedNPC
@@ -265,7 +300,11 @@ RunService.Heartbeat:Connect(function()
     local npcRoot = getNpcRoot(selectedNPC)
     if not root or not npcRoot then return end
 
-    root.CFrame = npcRoot.CFrame * CFrame.new(0, FARM_HEIGHT, FARM_DISTANCE)
+    local pos = (npcRoot.CFrame * CFrame.new(0, FARM_HEIGHT, FARM_DISTANCE)).Position
+    root.CFrame = CFrame.lookAt(
+        pos,
+        Vector3.new(npcRoot.Position.X, pos.Y, npcRoot.Position.Z)
+    )
     root.AssemblyLinearVelocity = Vector3.zero
 end)
 
