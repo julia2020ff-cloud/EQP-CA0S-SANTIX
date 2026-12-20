@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.1 DEBUG (mostra erro na tela)
+-- 🔧 EQP CAØS SANTIX v6.9 DEBUG (mostra erro na tela)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -27,7 +27,7 @@ if secs then task.delay(secs,function() g:Destroy() end) end
 end
 dbg("SANTIX: iniciando...",Color3.fromRGB(255,255,0),3)
 local ok,err=pcall(function()
--- 👑 EQP CAØS SANTIX v7.1 (compacto)
+-- 👑 EQP CAØS SANTIX v6.9 (compacto)
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
 local RS=game:GetService("RunService")
@@ -45,21 +45,30 @@ local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
 local FARM_FROM_GROUND=true -- true: o -10 conta a partir do chão (NPC grande não te levanta)
 local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
 local SURFACE_DELAY=5 -- segundos de espera depois que o último NPC morre
-local ANTI_FALL_DROP=60 -- 🛡️ anti-queda: se cair mais que isso abaixo do último chão, volta pro chão
+local SEARCH_MAX=12 -- passos andando em espiral pra carregar NPC distante (1 passo a cada 0.5s)
+local SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
+local PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
+local PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
+local PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
+local OPEN_WORDS={"abrir","open","entrar","enter"} -- texto do botão que abre o portal (pode adicionar mais)
+local SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
+local SCOUT_MAX=10 -- máximo de passos avançando
+local FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de cada toque o script se ajusta sozinho)
 local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
 local SLOT_POS={
 attack=Vector2.new(0.875,0.739),
-skill1=Vector2.new(0.776,0.762),
-skill2=Vector2.new(0.8205,0.609),
-skill3=Vector2.new(0.900,0.553)}
+skill1=Vector2.new(0.8205,0.609),
+skill2=Vector2.new(0.776,0.762),
+skill3=Vector2.new(0.893,0.553)}
 -- ⏱️ HABILIDADES: as 3 são apertadas juntas, de SKILL_TICK em SKILL_TICK segundos.
 -- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
 local SKILL_TICK=0.5
 local SKILL_HOLD=0.1
 local ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
-local OFF=Color3.fromRGB(35,35,50)
-local ON=Color3.fromRGB(0,170,110)
-local ACC=Color3.fromRGB(140,80,255)
+local OFF=Color3.fromRGB(22,11,46)
+local ON=Color3.fromRGB(125,55,225)
+local ACC=Color3.fromRGB(165,90,255)
+local TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
 
 -- 🖼️ INTERFACE
 local gui=Instance.new("ScreenGui")
@@ -67,8 +76,8 @@ gui.Name="EQPCAOSSANTIX"
 gui.ResetOnSpawn=false
 gui.DisplayOrder=100
 gui.Parent=player:WaitForChild("PlayerGui")
-local FULL=UDim2.fromOffset(340,390)
-local MINI=UDim2.fromOffset(340,38)
+local FULL=UDim2.fromOffset(540,340)
+local MINI=UDim2.fromOffset(540,40)
 
 local function new(class,props,parent)
 local o=Instance.new(class)
@@ -79,19 +88,78 @@ end
 local function round(o,r)
 new("UICorner",{CornerRadius=UDim.new(0,r or 8)},o)
 end
+local function stroke(o,th)
+return new("UIStroke",{Color=ACC,Thickness=th or 1.2,Transparency=0.4,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o)
+end
 
-local panel=new("Frame",{Size=FULL,Position=UDim2.new(0.5,-170,0.05,0),BackgroundColor3=Color3.fromRGB(15,15,20),BackgroundTransparency=0.2,ClipsDescendants=true},gui)
-round(panel,12)
-new("UIStroke",{Color=ACC,Thickness=1.5},panel)
+local PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/340,0.6,0.9) -- tamanho do painel (menor em celular)
+local holder=new("Frame",{Name="Holder",Size=UDim2.fromOffset(540*PS,340*PS),AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0.04,0),BackgroundTransparency=1,Visible=false},gui)
+local panel=new("Frame",{Size=FULL,BackgroundColor3=Color3.fromRGB(16,8,36),BackgroundTransparency=0.03,ClipsDescendants=true},holder)
+new("UIScale",{Scale=PS},panel)
+new("UIGradient",{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(34,16,70),Color3.fromRGB(10,5,24))},panel)
+round(panel,18)
+stroke(panel,2).Transparency=0.05
 local hasWp=WALLPAPER_ID~="rbxassetid://0"
 local wallpaper=new("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image=WALLPAPER_ID,ImageTransparency=WALLPAPER_TRANSPARENCY,ScaleType=Enum.ScaleType.Crop,ZIndex=0,Visible=hasWp},panel)
-round(wallpaper,12)
-local title=new("TextButton",{Size=UDim2.new(1,0,0,38),Text="👑 EQP CAØS SANTIX v7.1 [-]",Font=Enum.Font.GothamBold,TextSize=15,TextColor3=Color3.new(1,1,1),BackgroundTransparency=1},panel)
-local content=new("Frame",{Position=UDim2.fromOffset(0,38),Size=UDim2.new(1,0,1,-38),BackgroundTransparency=1},panel)
+round(wallpaper,16)
+
+-- barra do titulo (arrastar aqui)
+local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
+new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.5</font>',
+Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
+local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
+local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
+new("Frame",{Position=UDim2.new(0,12,1,-1),Size=UDim2.new(1,-24,0,1),BackgroundColor3=ACC,BackgroundTransparency=0.4,BorderSizePixel=0},title)
+
+local body=new("Frame",{Position=UDim2.fromOffset(0,40),Size=UDim2.new(1,0,1,-40),BackgroundTransparency=1},panel)
+local side=new("Frame",{Position=UDim2.fromOffset(10,10),Size=UDim2.fromOffset(140,250),BackgroundTransparency=1},body)
+local pageHolder=new("Frame",{Position=UDim2.fromOffset(160,10),Size=UDim2.fromOffset(370,250),BackgroundTransparency=1},body)
+local foot=new("Frame",{Position=UDim2.new(0,10,1,-34),Size=UDim2.new(1,-20,0,26),BackgroundColor3=OFF,BackgroundTransparency=0.2},body)
+round(foot,13)
+stroke(foot,1)
+local content=body
+
+-- abas laterais
+local tabs,tabOrder={},{}
+local function selectTab(n)
+for k,tb in pairs(tabs) do
+local on=(k==n)
+tb.page.Visible=on
+tb.btn.BackgroundColor3=on and OFF:Lerp(ACC,0.4) or OFF
+tb.bar.Visible=on
+tb.st.Thickness=on and 2 or 1.2
+end
+end
+local function addTab(name,text)
+local i=#tabOrder+1
+table.insert(tabOrder,name)
+local pg=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},pageHolder)
+local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*41),Size=UDim2.new(1,0,0,36),Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
+new("UIPadding",{PaddingLeft=UDim.new(0,18)},b)
+round(b,20)
+local st=stroke(b,1.2)
+local bar=new("Frame",{Position=UDim2.fromOffset(-12,8),Size=UDim2.fromOffset(4,20),BackgroundColor3=ACC,BorderSizePixel=0,Visible=false},b)
+round(bar,2)
+tabs[name]={page=pg,btn=b,bar=bar,st=st}
+b.MouseButton1Click:Connect(function() selectTab(name) end)
+return pg
+end
+local pages={}
+pages.FARM=addTab("FARM","🤖  FARM")
+pages.COMBATE=addTab("COMBATE","⚔️  COMBATE")
+pages.PORTAIS=addTab("PORTAIS","🌀  PORTAIS")
+pages.FORJA=addTab("FORJA","🔨  FORJA")
+pages.AJUSTES=addTab("AJUSTES","⚙️  AJUSTES")
+pages.VISUAL=addTab("VISUAL","🎨  VISUAL")
+selectTab("FARM")
+content=pages.FARM
 
 local function btn(text,x,y,w,h,cb)
-local b=new("TextButton",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),Text=text,TextWrapped=true,TextSize=13,Font=Enum.Font.GothamBold,BackgroundColor3=OFF,TextColor3=Color3.new(1,1,1)},content)
-round(b)
+local b=new("TextButton",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),Text=text,TextWrapped=true,TextSize=13,Font=Enum.Font.GothamBold,BackgroundColor3=OFF,TextColor3=Color3.fromRGB(238,228,255)},content)
+round(b,math.min(16,h/2))
+stroke(b,1.2)
+new("UIGradient",{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(255,255,255),Color3.fromRGB(210,200,235))},b)
 b.MouseButton1Click:Connect(cb)
 return b
 end
@@ -99,8 +167,9 @@ local function label(text,x,y,w,h,color,size)
 return new("TextLabel",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundTransparency=1,Text=text,Font=Enum.Font.GothamBold,TextSize=size,TextColor3=color,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},content)
 end
 local function box(ph,text,x,y,w,h)
-local b=new("TextBox",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),PlaceholderText=ph,Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.new(1,1,1),PlaceholderColor3=Color3.fromRGB(160,160,170),BackgroundColor3=OFF,ClearTextOnFocus=false},content)
-round(b)
+local b=new("TextBox",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),PlaceholderText=ph,Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.new(1,1,1),PlaceholderColor3=Color3.fromRGB(165,150,195),BackgroundColor3=OFF,ClearTextOnFocus=false},content)
+round(b,math.min(12,h/2))
+stroke(b,1.2)
 return b
 end
 local function getRoot()
@@ -114,11 +183,12 @@ local targetLabel,statusLabel
 local bindButtons
 
 -- 📏 COLUNA DA DIREITA
-local RX=175
-local heightBox=box("📏 Altura -100 a 100","0",RX,8,150,30)
+local RX=185
+content=pages.AJUSTES
+local heightBox=box("📏 Altura -100 a 100","0",0,0,175,30)
 local hold,holdConn=false,nil
 
-btn("📏 APLICAR ALTURA",RX,44,150,30,function()
+btn("📏 APLICAR ALTURA",RX,0,175,30,function()
 local v,root=tonumber(heightBox.Text),getRoot()
 if not v or not root then return end
 local y=root.Position.Y+math.clamp(v,-100,100)
@@ -132,7 +202,7 @@ r.AssemblyLinearVelocity=Vector3.zero
 end)
 end)
 
-btn("⬆️ SUBIR +10",RX,80,150,30,function()
+btn("⬆️ SUBIR +10",0,40,175,30,function()
 local r=getRoot()
 if r then
 hold=false
@@ -140,7 +210,7 @@ r.CFrame=r.CFrame+Vector3.new(0,10,0)
 end
 end)
 
-btn("🏔️ DETECTAR SOLO",RX,116,150,30,function()
+btn("🏔️ DETECTAR SOLO",RX,40,175,30,function()
 local r,ch=getRoot(),player.Character
 if not r or not ch then return end
 local p=RaycastParams.new()
@@ -153,7 +223,7 @@ r.CFrame=CFrame.new(r.Position.X,res.Position.Y+5,r.Position.Z)
 end
 end)
 
-btn("🔄 ZERAR / RECUPERAR",RX,152,150,30,function()
+btn("🔄 ZERAR / RECUPERAR",0,80,175,30,function()
 hold=false
 if holdConn then
 holdConn:Disconnect()
@@ -163,15 +233,17 @@ local r=getRoot()
 if r then r.AssemblyLinearVelocity=Vector3.zero end
 end)
 
-btn("📍 CENTRALIZAR",RX,188,150,30,function()
+btn("📍 CENTRALIZAR",RX,80,175,30,function()
 local r=getRoot()
 if r then r.CFrame=CFrame.new(r.Position) end
 end)
 
-local fhBox=box("⬇️ Altura do farm",tostring(FARM_HEIGHT),RX,224,150,28)
-local fdBox=box("↔️ Distância do farm",tostring(FARM_DISTANCE),RX,258,150,28)
+content=pages.FARM
+local fhBox=box("⬇️ Altura do farm",tostring(FARM_HEIGHT),0,76,175,30)
+local fdBox=box("↔️ Distância do farm",tostring(FARM_DISTANCE),RX,76,175,30)
 
--- 🖱️ COLUNA DA ESQUERDA: MESTRE + QUADRADOS
+-- 🖱️ ABA COMBATE: MESTRE + QUADRADOS
+content=pages.COMBATE
 local master=false
 local masterBtn
 local function setMaster(v)
@@ -179,61 +251,45 @@ master=v
 masterBtn.Text=v and "▶️ INICIAR: ON" or "▶️ INICIAR: OFF"
 masterBtn.BackgroundColor3=v and ON or OFF
 end
-masterBtn=btn("▶️ INICIAR: OFF",15,8,150,30,function()
+masterBtn=btn("▶️ INICIAR: OFF",0,0,175,32,function()
 setMaster(not master)
 end)
 
 local order={"attack","skill1","skill2","skill3"}
 local slots={
-attack={label="🖱️\nAUTO\nCLIQUE",x=21,y=44},
-skill1={label="🎯\nHABILIDADE\n2",x=95,y=44},
-skill2={label="⚡\nHABILIDADE\n3",x=21,y=112},
-skill3={label="💥\nHABILIDADE\n4",x=95,y=112}}
-local SL_OFF=Color3.fromRGB(58,34,98)
-local SL_ON=Color3.fromRGB(122,42,238)
-local SL_RING_OFF=Color3.fromRGB(20,0,40)
-local SL_RING_ON=Color3.fromRGB(205,125,255)
+attack={label="🖱️\nAUTO\nCLIQUE",x=14,y=42},
+skill1={label="🎯\nHAB. 2",x=105,y=42},
+skill2={label="⚡\nHAB. 3",x=14,y=100},
+skill3={label="💥\nHAB. 4",x=105,y=100}}
+local SL_OFF=Color3.fromRGB(70,38,120)
+local SL_ON=Color3.fromRGB(125,50,235)
+local SL_RING_OFF=Color3.fromRGB(18,4,36)
+local SL_RING_ON=Color3.fromRGB(210,135,255)
 
+local refreshAC,showTap,bindAttack
+local acCount,lastAB=0,-99
 local function setSlot(k,v)
 slots[k].on=v
 slots[k].ui.BackgroundColor3=v and SL_ON or SL_OFF
 if slots[k].ring then slots[k].ring.Color=v and SL_RING_ON or SL_RING_OFF end
+if k=="attack" and refreshAC then refreshAC() end
 end
 for _,k in ipairs(order) do
 local s=slots[k]
 s.on=false
-s.ui=btn(s.label,s.x,s.y,64,64,function()
+s.ui=btn(s.label,s.x,s.y,56,56,function()
 setSlot(k,not s.on)
 end)
 s.ui.TextSize=9
 s.ui.LineHeight=0.95
 s.ui:FindFirstChildOfClass("UICorner").CornerRadius=UDim.new(1,0)
-s.ring=new("UIStroke",{Color=SL_RING_OFF,Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},s.ui)
-new("UIGradient",{Color=ColorSequence.new(Color3.fromRGB(255,255,255),Color3.fromRGB(185,165,225)),Rotation=90},s.ui)
+s.ring=s.ui:FindFirstChildOfClass("UIStroke")
+s.ring.Thickness=3
+s.ring.Transparency=0
 setSlot(k,false)
 end
 
-local useInset=true
-local function insetV() return useInset and GS:GetGuiInset() or Vector2.zero end
-local function centerOf(o)
-local sg=o:FindFirstAncestorOfClass("ScreenGui")
-local ins=(sg and sg.IgnoreGuiInset) and Vector2.zero or insetV()
-return o.AbsolutePosition+o.AbsoluteSize/2+ins
-end
-
-local oldD=player.PlayerGui:FindFirstChild("SANTIXDOTS")
-if oldD then oldD:Destroy() end
-local showDots=false
-local dotGui=new("ScreenGui",{Name="SANTIXDOTS",IgnoreGuiInset=true,ResetOnSpawn=false,DisplayOrder=101},player.PlayerGui)
-local function showTap(x,y)
-if not showDots then return end
-local d=new("Frame",{Size=UDim2.fromOffset(22,22),Position=UDim2.fromOffset(x-11,y-11),BackgroundColor3=Color3.fromRGB(255,60,60),BackgroundTransparency=0.2,BorderSizePixel=0},dotGui)
-round(d,11)
-task.delay(0.35,function() d:Destroy() end)
-end
-
 local function pressAt(x,y,h,id)
-showTap(x,y)
 return pcall(function()
 if UIS.TouchEnabled then
 VIM:SendTouchEvent(id or 1,0,x,y)
@@ -247,20 +303,197 @@ end
 end)
 end
 
-local function slotPos(k)
+local function centerOf(o)
+local sg=o:FindFirstAncestorOfClass("ScreenGui")
+local ins=(sg and sg.IgnoreGuiInset) and Vector2.zero or GS:GetGuiInset()
+return o.AbsolutePosition+o.AbsoluteSize/2+ins
+end
+local function slotPos(k,noAt)
 if slots[k].pos then return slots[k].pos.X,slots[k].pos.Y end
+if k=="attack" then
+local sc0=workspace.CurrentCamera.ViewportSize
+return SLOT_POS.attack.X*sc0.X,SLOT_POS.attack.Y*sc0.Y
+end
+local a=(not noAt) and slots[k].at
+if a and a.Parent then
+local c=centerOf(a)
+return c.X,c.Y
+end
 local b=slots[k].bound
 if b and b.Parent then
-local c=centerOf(b)
+local c=b.AbsolutePosition+b.AbsoluteSize/2+GS:GetGuiInset()
 return c.X,c.Y
 end
 local sc=workspace.CurrentCamera.ViewportSize
 return SLOT_POS[k].X*sc.X,SLOT_POS[k].Y*sc.Y
 end
 
+-- ⚔️ AUTO CLIQUE v2 (refeito): acha o botão de ataque pela própria tela, desvia dos botões do script e tem 4 métodos
+local SX={mode=1,hold=0.1,wait=0.5,sp=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
+do
+local seq=2
+local held=nil
+
+local function fakeIn(state,x,y)
+return {UserInputType=Enum.UserInputType.Touch,UserInputState=state,Position=Vector3.new(x,y,0),KeyCode=Enum.KeyCode.Unknown,Delta=Vector3.new(0,0,0)}
+end
+
+-- dispara um sinal do botão (firesignal ou getconnections, o que o executor tiver)
+local function sig(b,name,...)
+local ok,s=pcall(function() return b[name] end)
+if not ok or not s then return end
+local args=table.pack(...)
+if firesignal then
+pcall(function() firesignal(s,table.unpack(args,1,args.n)) end)
+elseif getconnections then
+pcall(function()
+for _,c in ipairs(getconnections(s)) do c:Fire(table.unpack(args,1,args.n)) end
+end)
+end
+end
+
+-- se um botão do script (AUTO ou bolinha) estiver em cima do ⚔️, ele sai do caminho
+local function dodge(o)
+for i,f in ipairs(SX.floats) do
+if f==o or o:IsDescendantOf(f) then
+f.Position=UDim2.new(0,14,0.45,i==1 and -56 or 0)
+return true
+end
+end
+return false
+end
+
+-- onde apertar: posição do ⚔️ + o botão do jogo que está de verdade ali + o que está cobrindo
+function SX.aim()
+local x,y=slotPos("attack")
+local objs={}
+pcall(function() objs=player.PlayerGui:GetGuiObjectsAtPosition(x,y-GS:GetGuiInset().Y) end)
+local tb,area,cov,seen=nil,math.huge,nil,false
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then
+if not seen and not cov then cov=o end
+else
+seen=true
+local b=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton")
+if b then
+local a=b.AbsoluteSize.X*b.AbsoluteSize.Y
+if a<area then tb,area=b,a end
+end
+end
+end
+return x,y,tb,cov
+end
+
+local function tap(x,y,hold)
+pcall(function()
+if UIS.TouchEnabled then
+seq=seq%5+3
+local id=seq
+VIM:SendTouchEvent(id,0,x,y)
+task.wait(hold)
+VIM:SendTouchEvent(id,2,x,y)
+else
+VIM:SendMouseButtonEvent(x,y,0,true,game,0)
+task.wait(hold)
+VIM:SendMouseButtonEvent(x,y,0,false,game,0)
+end
+end)
+end
+
+function SX.attackOnce()
+local x,y,tb,cov=SX.aim()
+if cov then dodge(cov) end
+local m=SX.mode
+if m==1 or m==3 then
+local b=tb or slots.attack.bound
+if b and b.Parent then
+local gy=y-GS:GetGuiInset().Y
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+end
+if m~=3 then tap(x,y,ATTACK_HOLD) end
+local ch=player.Character
+local tool=ch and ch:FindFirstChildOfClass("Tool")
+if tool then pcall(function() tool:Activate() end) end
+end
+
+-- aciona o botão real do jogo que está embaixo do toque (além do toque na tela)
+function SX.sigTap(x,y)
+local _,_,tb=SX.aim()
+local b=tb or slots.attack.bound
+if not (b and b.Parent) then return end
+local gy=y-GS:GetGuiInset().Y
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+
+-- método SEGURAR: mantém o dedo apertado no ⚔️ (jogos que atacam enquanto segura)
+function SX.holdStop()
+local h=held
+if not h then return end
+held=nil
+pcall(function()
+if h.touch then
+VIM:SendTouchEvent(2,2,h.x,h.y)
+else
+VIM:SendMouseButtonEvent(h.x,h.y,0,false,game,0)
+end
+end)
+end
+
+function SX.holdTick()
+local x,y,tb,cov=SX.aim()
+if cov then dodge(cov) end
+if held and (math.abs(held.x-x)>3 or math.abs(held.y-y)>3) then SX.holdStop() end
+pcall(function()
+if UIS.TouchEnabled then
+if not held then
+held={x=x,y=y,touch=true}
+VIM:SendTouchEvent(2,0,x,y)
+else
+VIM:SendTouchEvent(2,1,x,y)
+end
+elseif not held then
+held={x=x,y=y}
+VIM:SendMouseButtonEvent(x,y,0,true,game,0)
+end
+end)
+acCount=acCount+1
+if showTap then showTap(x,y) end
+end
+
+-- relatório pro botão TESTAR
+function SX.report()
+local x,y,tb,cov=SX.aim()
+local info=""
+if tb and getconnections then
+for _,p in ipairs({{"Activated","A"},{"MouseButton1Down","D"},{"MouseButton1Click","C"},{"InputBegan","I"},{"TouchTap","T"}}) do
+local ok,c=pcall(function() return #getconnections(tb[p[1]]) end)
+if ok then info=info..p[2]..c.." " end
+end
+end
+local s=string.format("⚔️ (%d,%d) • %s • %s • %s",x,y,tb and tb.Name or "sem botão",cov and "SCRIPT em cima" or "livre",info)
+print("[SANTIX] "..s)
+return s,x,y
+end
+end
+
 local findUltBtn
 local function pressSlot(k)
 local x,y=slotPos(k)
+if k=="attack" then
+acCount=acCount+1
+if showTap then showTap(x,y) end
+end
 if k=="skill3" then
 pressAt(x,y,ULT_HOLD)
 local ub=(not slots[k].pos) and findUltBtn and findUltBtn()
@@ -271,24 +504,16 @@ end
 end
 return
 end
-if k~="attack" then
-pressAt(x,y,SKILL_HOLD)
+do
+if k=="attack" then SX.sigTap(x,y) end
+pressAt(x,y,(k=="attack") and SX.hold or SKILL_HOLD)
 local sb=slots[k].bound
-if sb and sb.Parent and firesignal and not slots[k].pos then
+if k~="attack" and sb and sb.Parent and firesignal and not slots[k].pos then
 pcall(function() firesignal(sb.MouseButton1Click) end)
 pcall(function() firesignal(sb.Activated) end)
 end
 return
 end
-pressAt(x,y,ATTACK_HOLD,2)
-local b=slots.attack.bound
-if b and b.Parent and firesignal and not slots.attack.pos then
-pcall(function() firesignal(b.MouseButton1Click) end)
-pcall(function() firesignal(b.Activated) end)
-end
-local ch=player.Character
-local tool=ch and ch:FindFirstChildOfClass("Tool")
-if tool then pcall(function() tool:Activate() end) end
 end
 
 -- 🔒 um toque de cada vez (ataque e habilidades nunca se atropelam)
@@ -300,24 +525,25 @@ pcall(pressSlot,k)
 busy=false
 end
 
+local forgeActive=false
 -- ⚔️ AUTO CLIQUE (sem parar; no celular usa um toque próprio, então as habilidades não travam o ataque)
 task.spawn(function()
 while gui.Parent do
-if master and slots.attack.on then
-if UIS.TouchEnabled then
-pcall(pressSlot,"attack")
-else
-locked("attack")
+if slots.attack.on and not forgeActive then
+if bindAttack and not slots.attack.pos and not (slots.attack.at and slots.attack.at.Parent) and os.clock()-lastAB>10 then
+lastAB=os.clock()
+pcall(bindAttack)
 end
 end
 task.wait(CLICK_DELAY)
 end
+SX.holdStop()
 end)
 
 -- 🔥 HABILIDADES (todas juntas, na mesma hora)
 task.spawn(function()
 while gui.Parent do
-if master then
+if master and not forgeActive then
 for _,k in ipairs({"skill3","skill2","skill1"}) do
 if slots[k].on then
 locked(k)
@@ -326,6 +552,22 @@ end
 end
 end
 task.wait(SKILL_TICK)
+end
+end)
+
+-- ⚔️ ESPADA: sai pelo mesmo caminho das habilidades (mesmo toque), só que mais rápida: NORMAL / RÁPIDO / EXTREMO
+task.spawn(function()
+while gui.Parent do
+if master and slots.attack.on and not forgeActive then
+if SX.mode==4 then
+pcall(SX.holdTick)
+else
+locked("attack")
+end
+else
+SX.holdStop()
+end
+task.wait(SX.wait)
 end
 end)
 
@@ -349,7 +591,7 @@ local inset=GS:GetGuiInset()
 local best,bd=nil,0.05
 for _,o in ipairs(player.PlayerGui:GetDescendants()) do
 if o:IsA("GuiButton") and not o:IsDescendantOf(gui) and o.AbsoluteSize.X>=30 and o.AbsoluteSize.X<=250 and visible(o) then
-local c=centerOf(o)
+local c=o.AbsolutePosition+o.AbsoluteSize/2+inset
 local d=(Vector2.new(c.X/sc.X,c.Y/sc.Y)-SLOT_POS.skill3).Magnitude
 if d<bd then
 best=o
@@ -378,7 +620,7 @@ local found=0
 for _,k in ipairs(order) do
 local best,bd=nil,math.huge
 for _,o in ipairs(list) do
-local c=centerOf(o)
+local c=o.AbsolutePosition+o.AbsoluteSize/2+inset
 local d=(Vector2.new(c.X/sc.X,c.Y/sc.Y)-SLOT_POS[k]).Magnitude
 if d<bd then
 best=o
@@ -394,71 +636,121 @@ end
 return found
 end
 
-btn("🔍 AJUSTAR BOTÕES",15,180,150,28,function()
+bindAttack=function()
+local sc=workspace.CurrentCamera.ViewportSize
+local touch=player.PlayerGui:FindFirstChild("TouchGui")
+local best,bd=nil,0.06
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not o:IsDescendantOf(gui)
+and not (touch and o:IsDescendantOf(touch))
+and o.AbsoluteSize.X>=30 and o.AbsoluteSize.X<=250 and visible(o) then
+local c=centerOf(o)
+local d=(Vector2.new(c.X/sc.X,c.Y/sc.Y)-SLOT_POS.attack).Magnitude
+if d<bd then
+best=o
+bd=d
+end
+end
+end
+if best then
+if slots.attack.at~=best then print("[SANTIX] botão de ataque =",best:GetFullName()) end
+slots.attack.at=best
+end
+return best
+end
+
+btn("🔍 AJUSTAR BOTÕES",RX,0,175,32,function()
 statusLabel.Text="🔍 ajustei "..bindButtons().."/4 botões"
 end)
 
--- 🎯 CALIBRAR: toque nos 4 botões do jogo na ordem e o script grava o centro exato de cada um
-local calSeq={"attack","skill1","skill2","skill3"}
-local calNames={attack="AUTO CLIQUE",skill1="HABILIDADE 2",skill2="HABILIDADE 3",skill3="HABILIDADE 4"}
-local calIdx=0
-local calBtn
-local function calReset()
-calIdx=0
-calBtn.Text="🎯 CALIBRAR TOQUES"
-calBtn.BackgroundColor3=OFF
+local capturing=false
+local capBtn
+local function capReset()
+capturing=false
+capBtn.Text="🎯 CAPTURAR ⚔️"
+capBtn.BackgroundColor3=OFF
 end
-calBtn=btn("🎯 CALIBRAR TOQUES",15,286,150,28,function()
-if calIdx>0 then
-calReset()
+capBtn=btn("🎯 CAPTURAR ⚔️",RX,40,175,32,function()
+if capturing then
+capReset()
 return
 end
-calIdx=1
-calBtn.Text="👆 TOQUE: "..calNames[calSeq[1]]
-calBtn.BackgroundColor3=ACC
+capturing=true
+capBtn.Text="👆 TOQUE NO ⚔️ DO JOGO"
+capBtn.BackgroundColor3=ACC
 end)
+
 UIS.InputBegan:Connect(function(i)
-if calIdx==0 then return end
+if not capturing then return end
 local t=i.UserInputType
 if t~=Enum.UserInputType.Touch and t~=Enum.UserInputType.MouseButton1 then return end
 local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
 for _,o in ipairs(objs) do
-if o:IsDescendantOf(gui) or o:IsDescendantOf(dotGui) then return end
+if o:IsDescendantOf(gui) then return end
 end
-local k=calSeq[calIdx]
-slots[k].pos=Vector2.new(i.Position.X,i.Position.Y)+insetV()
-print("[SANTIX] "..k.." calibrado em",slots[k].pos)
-calIdx=calIdx+1
-if calIdx>#calSeq then
-calReset()
-statusLabel.Text="✅ 4 botões calibrados"
+slots.attack.pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
+local o=objs[1]
+if o then
+slots.attack.bound=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton") or o
+end
+print("[SANTIX] ataque capturado em",slots.attack.pos)
+statusLabel.Text="✅ ataque capturado"
+capReset()
+end)
+
+-- 🎯 CAPTURAR HABILIDADES (toque em cada botão do jogo)
+local capSeq={"skill1","skill2","skill3"}
+local capNames={skill1="HABILIDADE 2",skill2="HABILIDADE 3",skill3="HABILIDADE 4"}
+local capIdx=0
+local capSkBtn
+capSkBtn=btn("🎯 CAPTURAR HABS",RX,80,175,32,function()
+capIdx=1
+capSkBtn.Text="👆 TOQUE: "..capNames[capSeq[1]]
+capSkBtn.BackgroundColor3=ACC
+end)
+UIS.InputBegan:Connect(function(i)
+if capIdx==0 then return end
+local t=i.UserInputType
+if t~=Enum.UserInputType.Touch and t~=Enum.UserInputType.MouseButton1 then return end
+local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then return end
+end
+local k=capSeq[capIdx]
+slots[k].pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
+print("[SANTIX] "..k.." capturado em",slots[k].pos)
+capIdx=capIdx+1
+if capIdx>#capSeq then
+capIdx=0
+capSkBtn.Text="🎯 CAPTURAR HABS"
+capSkBtn.BackgroundColor3=OFF
+statusLabel.Text="✅ habilidades capturadas"
 else
-calBtn.Text="👆 TOQUE: "..calNames[calSeq[calIdx]]
+capSkBtn.Text="👆 TOQUE: "..capNames[capSeq[capIdx]]
 end
 end)
 
-local dotsBtn
-dotsBtn=btn("👁️ TOQUES: OFF",15,318,72,28,function()
-showDots=not showDots
-dotsBtn.Text=showDots and "👁️ TOQUES: ON" or "👁️ TOQUES: OFF"
-dotsBtn.BackgroundColor3=showDots and ON or OFF
+-- 🎯 CAPTURAR SÓ A ULTI (um toque no punho)
+local capUlt=false
+local capUltBtn
+capUltBtn=btn("🎯 CAPTURAR ULTI",RX,120,175,32,function()
+capUlt=true
+capUltBtn.Text="👆 TOQUE NO PUNHO"
+capUltBtn.BackgroundColor3=ACC
 end)
-dotsBtn.TextSize=10
-
-local insetBtn
-insetBtn=btn("📐 INSET: ON",93,318,72,28,function()
-useInset=not useInset
-insetBtn.Text=useInset and "📐 INSET: ON" or "📐 INSET: OFF"
-insetBtn.BackgroundColor3=useInset and ON or OFF
-for _,k in ipairs(order) do slots[k].pos=nil end
-statusLabel.Text="📐 inset "..(useInset and "ligado" or "desligado").." — calibre de novo"
-end)
-insetBtn.TextSize=10
-insetBtn.BackgroundColor3=ON
-
-btn("🧹 LIMPAR CALIBRAÇÃO",175,318,150,28,function()
-for _,k in ipairs(order) do slots[k].pos=nil end
-statusLabel.Text="🧹 voltei pro automático"
+UIS.InputBegan:Connect(function(i)
+if not capUlt then return end
+local t=i.UserInputType
+if t~=Enum.UserInputType.Touch and t~=Enum.UserInputType.MouseButton1 then return end
+local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then return end
+end
+slots.skill3.pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
+capUlt=false
+capUltBtn.Text="🎯 CAPTURAR ULTI"
+capUltBtn.BackgroundColor3=OFF
+statusLabel.Text="✅ ulti capturada"
 end)
 
 -- 🤖 AUTO FARM
@@ -467,14 +759,8 @@ local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
 local holdPos=nil
-local noclipped=setmetatable({},{__mode="k"})
-local function restoreCollide()
-if next(noclipped)==nil then return end
-for p in pairs(noclipped) do
-if p.Parent then p.CanCollide=true end
-noclipped[p]=nil
-end
-end
+local groundTarget,lastGT=nil,0
+local searchSteps,searchCenter,portalTried=0,nil,false
 
 -- 🏔️ chão de verdade: ignora efeitos de habilidade, partes sem colisão e qualquer modelo com Humanoid
 local function isSolid(p)
@@ -499,6 +785,136 @@ if isSolid(r.Instance) then return r.Position.Y end
 table.insert(ex,r.Instance)
 end
 return nil
+end
+
+-- 🌀 AUTO PORTAIS
+local autoPortal=false
+local portalState,portalT,scoutSteps=nil,0,0
+local portalCand,promptTries,lastOpen=nil,0,-99
+local failedPortals={}
+local portalMsg={search="🌀 procurando portal",wait="🌀 abrindo o portal",scout="🧭 avançando p/ achar NPC"}
+local function nameMatch(t)
+t=string.lower(tostring(t or ""))
+for _,n in ipairs(PORTAL_NAMES) do
+if string.find(t,n,1,true) then return true end
+end
+return false
+end
+local function ancMatch(o)
+local a=o
+for _=1,3 do
+if not a or a==workspace then return false end
+if nameMatch(a.Name) then return true end
+a=a.Parent
+end
+return false
+end
+local function scanPortals()
+local root=getRoot()
+local list={}
+if not root then return list end
+local ch=player.Character
+for _,o in ipairs(workspace:GetDescendants()) do
+local part,prompt,named
+if o:IsA("ProximityPrompt") then
+local pp=o.Parent
+if pp and pp:IsA("BasePart") and o.Enabled then
+part,prompt=pp,o
+named=nameMatch(o.ObjectText) or nameMatch(o.ActionText) or ancMatch(pp)
+end
+elseif o:IsA("BasePart") and ancMatch(o) then
+part=o
+named=true
+end
+if part and not failedPortals[part] and not (ch and part:IsDescendantOf(ch)) then
+local m=part:FindFirstAncestorOfClass("Model")
+if not (m and m:FindFirstChildOfClass("Humanoid")) then
+local tier
+if prompt then tier=named and 1 or 2
+elseif part:FindFirstChildOfClass("TouchInterest") then tier=1
+else tier=3 end
+local d=(root.Position-part.Position).Magnitude
+if tier~=2 or d<=250 then
+table.insert(list,{part=part,prompt=prompt,tier=tier,dist=d})
+end
+end
+end
+end
+table.sort(list,function(a,b)
+if a.tier~=b.tier then return a.tier<b.tier end
+return a.dist<b.dist
+end)
+return list
+end
+local function textMatch(t,words)
+for _,w in ipairs(words) do
+if string.find(t,w,1,true) then return true end
+end
+return false
+end
+-- procura na tela o botão "Abrir" (texto curto, visível)
+local function findOpenButton()
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if (o:IsA("TextButton") or o:IsA("TextLabel")) and not o:IsDescendantOf(gui) and visible(o) then
+local t=string.lower((string.gsub(o.Text,"<[^>]+>","")))
+if #t>0 and #t<=14 and textMatch(t,OPEN_WORDS) then
+local b=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton") or o
+if b.AbsoluteSize.X>0 then return b end
+end
+end
+end
+return nil
+end
+local function clickGui(o)
+if o:FindFirstAncestorOfClass("ScreenGui") then
+local c=o.AbsolutePosition+o.AbsoluteSize/2+GS:GetGuiInset()
+pressAt(c.X,c.Y,0.08,3)
+end
+if firesignal and o:IsA("GuiButton") then
+for _,sig in ipairs({"Activated","MouseButton1Click","MouseButton1Down","MouseButton1Up"}) do
+pcall(function() firesignal(o[sig]) end)
+end
+end
+print("[SANTIX] abrir clicado:",o:GetFullName())
+end
+-- aperta o botão de interação (a mãozinha) do portão
+local function firePrompt(p)
+pcall(function()
+p.HoldDuration=0
+p.RequiresLineOfSight=false
+p.MaxActivationDistance=math.max(p.MaxActivationDistance,30)
+end)
+for _=1,3 do
+if fireproximityprompt then
+pcall(fireproximityprompt,p)
+else
+pcall(function()
+p:InputHoldBegin()
+task.wait(0.1)
+p:InputHoldEnd()
+end)
+end
+task.wait(0.2)
+end
+end
+local function usePortal(c)
+local r=getRoot()
+if not r then return end
+hold=false
+holdPos=nil
+r.CFrame=c.part.CFrame+Vector3.new(0,3,0)
+r.AssemblyLinearVelocity=Vector3.zero
+task.wait(0.3)
+failedPortals[c.part]=true
+if c.prompt then firePrompt(c.prompt) end
+if firetouchinterest then
+pcall(function()
+firetouchinterest(r,c.part,0)
+task.wait(0.1)
+firetouchinterest(r,c.part,1)
+end)
+end
+print("[SANTIX] portal usado:",c.part:GetFullName())
 end
 
 local function scan(containers)
@@ -543,12 +959,17 @@ return m,c or 0
 end
 
 local farmBtn
-farmBtn=btn("🤖 AUTO FARM: OFF",15,214,150,28,function()
+content=pages.FARM
+farmBtn=btn("🤖 AUTO FARM: OFF",0,0,175,32,function()
 farm=not farm
 farmBtn.Text=farm and "🤖 AUTO FARM: ON" or "🤖 AUTO FARM: OFF"
 farmBtn.BackgroundColor3=farm and ON or OFF
 if farm then
 hold=false
+searchSteps=0
+searchCenter=nil
+portalTried=false
+idle=0
 prevMaster=master
 for _,k in ipairs(order) do
 prevSlots[k]=slots[k].on
@@ -557,6 +978,7 @@ end
 setMaster(true)
 else
 target=nil
+portalState=nil
 targetLabel.Text="🎯 ALVO: NENHUM"
 statusLabel.Text="💤 farm desligado"
 for _,k in ipairs(order) do
@@ -565,16 +987,267 @@ end
 setMaster(prevMaster)
 local r=getRoot()
 if r and lastPos then
-r.CFrame=CFrame.new(lastPos.X,(groundY or lastPos.Y)+5,lastPos.Z)
+local gy=findGround(lastPos+Vector3.new(0,5,0),lastModel)
+r.CFrame=CFrame.new(lastPos.X,(gy or lastPos.Y)+5,lastPos.Z)
 r.AssemblyLinearVelocity=Vector3.zero
 end
-restoreCollide()
 lastPos=nil
 end
 end)
 
-targetLabel=label("🎯 ALVO: NENHUM",15,246,150,18,Color3.fromRGB(0,255,170),13)
-statusLabel=label("💤 farm desligado",15,266,150,16,Color3.fromRGB(200,200,210),11)
+targetLabel=label("🎯 ALVO: NENHUM",0,42,370,22,Color3.fromRGB(190,255,230),14)
+content=foot
+statusLabel=label("💤 farm desligado",14,0,460,26,Color3.fromRGB(220,205,255),12)
+
+local portalBtn
+content=pages.PORTAIS
+portalBtn=btn("🌀 AUTO PORTAIS: OFF",0,0,175,32,function()
+autoPortal=not autoPortal
+portalState=nil
+portalBtn.Text=autoPortal and "🌀 AUTO PORTAIS: ON" or "🌀 AUTO PORTAIS: OFF"
+portalBtn.BackgroundColor3=autoPortal and ON or OFF
+end)
+btn("🔎 LISTAR PORTAIS",RX,0,175,32,function()
+local l=scanPortals()
+for n=1,math.min(#l,8) do
+print("[SANTIX] portal "..n.." tipo"..l[n].tier.." "..math.floor(l[n].dist).."st =",l[n].part:GetFullName())
+end
+statusLabel.Text=#l>0 and ("🔎 "..#l.." achado(s): "..l[1].part.Name) or "🔎 nenhum portal achado"
+end)
+
+-- 🔨 AUTO FORJA (toca quando o marcador passa pelo meio da zona laranja)
+local autoForge=false
+local forgeZone,forgeMark=nil,nil
+local forgePos=setmetatable({},{__mode="k"})
+local forgeLastX,forgeLastT,forgeLock,forgeScanT=nil,0,0,0
+local forgeHist={}
+local forgeLead=FORGE_LEAD
+local forgeWaitStop,forgeStill,forgeClickT,forgeClickVel=false,0,0,0
+local function isOrange(c) return c.R>0.8 and c.G>0.35 and c.G<0.7 and c.B<0.3 end
+local function isYellow(c) return c.R>0.85 and c.G>0.75 and c.B>0.35 and c.B<0.85 end
+-- a cor pode estar no fundo, na imagem ou num UIGradient
+local function colorMatch(o,fn)
+if o:IsA("GuiObject") and o.BackgroundTransparency<0.5 and fn(o.BackgroundColor3) then return true end
+if o:IsA("ImageLabel") and o.ImageTransparency<0.5 and fn(o.ImageColor3) then return true end
+local g=o:FindFirstChildOfClass("UIGradient")
+if g then
+for _,kp in ipairs(g.Color.Keypoints) do
+if fn(kp.Value) then return true end
+end
+end
+return false
+end
+local function yellowAround(o)
+local p=o.Parent
+for _=1,2 do
+if not p or p==player.PlayerGui then return false end
+if p:IsA("GuiObject") and colorMatch(p,isYellow) then return true end
+for _,d in ipairs(p:GetDescendants()) do
+if d~=o and d:IsA("GuiObject") and d.Visible and colorMatch(d,isYellow) then return true end
+end
+p=p.Parent
+end
+return false
+end
+local function findForgeZone()
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiObject") and not o:IsDescendantOf(gui) and o.Visible
+and o.AbsoluteSize.X>=15 and o.AbsoluteSize.X<=700 and o.AbsoluteSize.Y>=6 and o.AbsoluteSize.Y<=150
+and colorMatch(o,isOrange) and visible(o) and yellowAround(o) then
+return o
+end
+end
+return nil
+end
+-- o marcador (martelo) e o elemento fino que se mexe na altura da zona
+local forgeMarkMoveT=0
+local function findMarker(z)
+local now=os.clock()
+if forgeMark and (not forgeMark.Parent or not forgeMark.Visible or now-forgeMarkMoveT>3) then
+forgeMark=nil
+end
+if forgeMark then return forgeMark end
+local root=z
+for _=1,3 do
+local p=root.Parent
+if p and p~=player.PlayerGui and not p:IsA("ScreenGui") then root=p else break end
+end
+local zy=z.AbsolutePosition.Y+z.AbsoluteSize.Y/2
+local maxW=math.max(20,z.AbsoluteSize.X*0.4)
+local best,bw=nil,math.huge
+for _,d in ipairs(root:GetDescendants()) do
+if d:IsA("GuiObject") and d~=z and d.Visible and d.AbsoluteSize.X>0 and d.AbsoluteSize.X<=maxW then
+local x=d.AbsolutePosition.X
+local last=forgePos[d]
+forgePos[d]=x
+local dy=math.abs(d.AbsolutePosition.Y+d.AbsoluteSize.Y/2-zy)
+if last and math.abs(x-last)>1 and dy<=z.AbsoluteSize.Y*2 and d.AbsoluteSize.X<bw then
+best=d
+bw=d.AbsoluteSize.X
+end
+end
+end
+if best then
+forgeMark=best
+forgeMarkMoveT=now
+print("[SANTIX] marcador da forja =",best:GetFullName())
+end
+return forgeMark
+end
+local function forgeClick()
+local x,y=slotPos("attack",true)
+pressAt(x,y,0.03,4)
+statusLabel.Text="🔨 forja: toquei!"
+end
+RS.RenderStepped:Connect(function()
+if not autoForge then forgeActive=false return end
+local now=os.clock()
+if not forgeZone or not forgeZone.Parent or not forgeZone.Visible or not visible(forgeZone) then
+forgeZone=nil
+forgeActive=false
+if now-forgeScanT<0.3 then return end
+forgeScanT=now
+forgeZone=findForgeZone()
+forgeLastX=nil
+forgeHist={}
+forgeMark=nil
+forgeMarkMoveT=now
+if not forgeZone then return end
+print("[SANTIX] zona da forja =",forgeZone:GetFullName())
+statusLabel.Text="🔨 forja: zona achada"
+end
+forgeActive=true
+local mk=findMarker(forgeZone)
+if not mk then return end
+local mx=mk.AbsolutePosition.X+mk.AbsoluteSize.X/2
+if forgeLastX and math.abs(mx-forgeLastX)>0.5 then forgeMarkMoveT=now end
+local cx=forgeZone.AbsolutePosition.X+forgeZone.AbsoluteSize.X/2
+local W=workspace.CurrentCamera.ViewportSize.X
+if forgeLastX then
+local dt=now-forgeLastT
+if dt>0 then
+-- depois do toque: vê onde o marcador parou e ajusta o adianto sozinho
+if forgeWaitStop then
+if math.abs(mx-forgeLastX)<0.6 then forgeStill=forgeStill+1 else forgeStill=0 end
+if forgeStill>=6 then
+forgeWaitStop=false
+if math.abs(forgeClickVel)>W*0.05 then
+local err=mx-cx
+forgeLead=math.clamp(forgeLead+0.5*err/forgeClickVel,0,0.3)
+statusLabel.Text=string.format("🔨 erro %.0fpx | adianto %.0fms",err,forgeLead*1000)
+end
+elseif now-forgeClickT>1 then
+forgeWaitStop=false
+end
+end
+if math.abs(mx-forgeLastX)>0.06*W then
+forgeHist={}
+else
+table.insert(forgeHist,{now,mx})
+if #forgeHist>6 then table.remove(forgeHist,1) end
+local n=#forgeHist
+if n>=4 and not forgeWaitStop and now>forgeLock then
+-- velocidade medida agora (reta ajustada nas últimas posições): vale pra qualquer minério
+local st,sx,stt,stx=0,0,0,0
+for _,h in ipairs(forgeHist) do
+st=st+h[1]
+sx=sx+h[2]
+end
+local mt,mxx=st/n,sx/n
+for _,h in ipairs(forgeHist) do
+stt=stt+(h[1]-mt)^2
+stx=stx+(h[1]-mt)*(h[2]-mxx)
+end
+local vel=stt>0 and stx/stt or 0
+if math.abs(vel)>W*0.05 then
+local tt=(cx-mx)/vel
+if tt>=0 and tt<=forgeLead+dt*0.5 then
+forgeLock=now+0.6
+forgeClickT=now
+forgeClickVel=vel
+forgeWaitStop=true
+forgeStill=0
+task.spawn(forgeClick)
+end
+end
+end
+end
+end
+end
+forgeLastX,forgeLastT=mx,now
+end)
+
+local function showBox(lines)
+local g=Instance.new("ScreenGui")
+g.Name="SANTIXBOX"
+g.DisplayOrder=999
+g.ResetOnSpawn=false
+local b=Instance.new("TextButton")
+b.Size=UDim2.new(1,-20,0,300)
+b.Position=UDim2.new(0,10,0,50)
+b.BackgroundColor3=Color3.new(0,0,0)
+b.BackgroundTransparency=0.1
+b.TextColor3=Color3.new(1,1,1)
+b.TextSize=11
+b.TextWrapped=true
+b.TextXAlignment=Enum.TextXAlignment.Left
+b.TextYAlignment=Enum.TextYAlignment.Top
+b.Text=table.concat(lines,"\n").."\n\n(toque aqui pra fechar)"
+b.Parent=g
+b.MouseButton1Click:Connect(function() g:Destroy() end)
+local ok=pcall(function() g.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
+if not ok or not g.Parent then g.Parent=player:WaitForChild("PlayerGui") end
+end
+
+local forgeBtn
+content=pages.FORJA
+forgeBtn=btn("🔨 AUTO FORJA: OFF",0,0,175,32,function()
+autoForge=not autoForge
+forgeZone,forgeMark,forgeLastX=nil,nil,nil
+forgeHist={}
+forgeWaitStop=false
+forgeLead=FORGE_LEAD
+forgeBtn.Text=autoForge and "🔨 AUTO FORJA: ON" or "🔨 AUTO FORJA: OFF"
+forgeBtn.BackgroundColor3=autoForge and ON or OFF
+end)
+btn("🔎 LISTAR FORJA",RX,0,175,32,function()
+local lines={}
+local z=findForgeZone()
+lines[1]=z and ("ZONA: "..z:GetFullName()) or "ZONA: não achei (abra a barra da forja e tente de novo)"
+lines[2]=forgeMark and ("MARCADOR: "..forgeMark:GetFullName()) or "MARCADOR: ainda não vi nada se mexendo"
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if #lines>=24 then break end
+if o:IsA("GuiObject") and not o:IsDescendantOf(gui) and o.Visible and o.AbsoluteSize.Y>=6 and o.AbsoluteSize.Y<=150
+and o.AbsoluteSize.X>=15
+and (colorMatch(o,isOrange) or colorMatch(o,isYellow)) then
+local c=o.BackgroundColor3
+table.insert(lines,string.format("%s %.0f,%.0f,%.0f  %.0fx%.0f  %s",o.ClassName,c.R*255,c.G*255,c.B*255,o.AbsoluteSize.X,o.AbsoluteSize.Y,o:GetFullName()))
+end
+end
+showBox(lines)
+end)
+
+-- 🧭 anda em espiral pra carregar NPC que ainda nao apareceu (streaming)
+local function searchStep()
+local r=getRoot()
+if not r then return end
+if not searchCenter then
+searchCenter=(holdPos and holdPos.Position) or r.Position
+end
+searchSteps=searchSteps+1
+local rot=r.CFrame-r.CFrame.Position
+if searchSteps>=SEARCH_MAX then
+holdPos=CFrame.new(searchCenter)*rot
+return
+end
+local a=searchSteps*2.4
+local rr=SEARCH_STEP*math.sqrt(searchSteps)
+local pos=Vector3.new(searchCenter.X+math.cos(a)*rr,searchCenter.Y,searchCenter.Z+math.sin(a)*rr)
+holdPos=CFrame.new(pos)*rot
+task.spawn(function()
+pcall(function() player:RequestStreamAroundAsync(pos,0.4) end)
+end)
+end
 
 task.spawn(function()
 local last
@@ -587,31 +1260,98 @@ end
 if target then
 idle=0
 surfaced=false
-local tr0=npcRootOf(target)
-if tr0 and FARM_FROM_GROUND then
-local gy=findGround(tr0.Position,target)
-if gy then groundY=gy end
+searchSteps=0
+searchCenter=nil
+portalTried=false
+if target~=groundTarget then
+groundTarget=target
+groundY=nil
+lastGT=0
 end
 else
 idle=idle+1
+if not portalState and searchSteps<SEARCH_MAX and idle>=2 then
+searchStep()
 end
-if SURFACE_ON_IDLE and not target and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
+end
+local searchDone=searchSteps>=SEARCH_MAX
+if SURFACE_ON_IDLE and not target and searchDone and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
 surfaced=true
 holdPos=nil
+if autoPortal then
+portalTried=true
+portalState="search"
+portalT=os.clock()
+end
 local r=getRoot()
 if r then
-local rp=RaycastParams.new()
-rp.FilterType=Enum.RaycastFilterType.Exclude
-local ex={}
-if player.Character then table.insert(ex,player.Character) end
-if lastModel then table.insert(ex,lastModel) end
-rp.FilterDescendantsInstances=ex
-local res=workspace:Raycast(lastPos+Vector3.new(0,5,0),Vector3.new(0,-300,0),rp)
-local y=res and (res.Position.Y+4) or (lastPos.Y+6)
+local gy=findGround(lastPos+Vector3.new(0,5,0),lastModel)
+local y=(gy or lastPos.Y)+4
 r.CFrame=CFrame.new(lastPos.X,y,lastPos.Z)
 r.AssemblyLinearVelocity=Vector3.zero
 r.AssemblyAngularVelocity=Vector3.zero
 statusLabel.Text="⬆️ voltei pra superfície"
+end
+end
+if autoPortal and not target and not portalState and not portalTried and searchDone and idle*0.5>=SURFACE_DELAY then
+portalTried=true
+portalState="search"
+portalT=os.clock()
+end
+if portalState then
+if target or not autoPortal then
+if target then failedPortals={} end
+if portalState=="scout" and not target then holdPos=nil end
+portalState=nil
+elseif portalState=="search" then
+local l=scanPortals()
+if l[1] then
+usePortal(l[1])
+portalCand=l[1]
+promptTries=0
+lastOpen=-99
+portalState="wait"
+portalT=os.clock()
+elseif next(failedPortals) then
+failedPortals={}
+elseif os.clock()-portalT>PORTAL_SEARCH_TIME then
+portalState=nil
+end
+elseif portalState=="wait" then
+if portalCand and portalCand.prompt and promptTries<2 then
+promptTries=promptTries+1
+firePrompt(portalCand.prompt)
+portalT=os.clock()
+end
+local ob=findOpenButton()
+if ob and os.clock()-lastOpen>2 then
+lastOpen=os.clock()
+clickGui(ob)
+portalT=os.clock()
+end
+if os.clock()-portalT>=PORTAL_WAIT then
+local r=getRoot()
+local pc=portalCand
+local entrou=(not pc) or (not pc.part.Parent) or (r~=nil and (r.Position-pc.part.Position).Magnitude>40)
+if entrou then
+portalState=nil
+failedPortals={}
+local rr=getRoot()
+if rr then
+holdPos=rr.CFrame
+rr.AssemblyLinearVelocity=Vector3.zero
+end
+lastPos=nil
+surfaced=true
+portalTried=false
+idle=0
+searchSteps=0
+searchCenter=nil
+else
+portalState="search"
+portalT=os.clock()
+end
+end
 end
 end
 if target~=last then
@@ -626,7 +1366,7 @@ targetLabel.Text="🎯 "..target.Name
 statusLabel.Text="👹 "..enemies.." inimigos • 📏 "..dist.." studs"
 else
 targetLabel.Text="🔎 PROCURANDO..."
-statusLabel.Text="👹 0 inimigos achados"
+statusLabel.Text=portalState and portalMsg[portalState] or ((searchSteps>0 and searchSteps<SEARCH_MAX) and "🧭 andando pra achar NPC" or "👹 0 inimigos achados")
 end
 end
 task.wait(0.5)
@@ -643,6 +1383,9 @@ if holdPos then
 root.CFrame=holdPos
 root.AssemblyLinearVelocity=Vector3.zero
 root.AssemblyAngularVelocity=Vector3.zero
+elseif not portalState and root.AssemblyLinearVelocity.Y<-60 then
+holdPos=root.CFrame
+root.AssemblyLinearVelocity=Vector3.zero
 end
 return
 end
@@ -651,6 +1394,12 @@ if not nr then return end
 local np=nr.Position
 lastPos=np
 lastModel=target
+if FARM_FROM_GROUND and os.clock()-lastGT>0.1 then
+lastGT=os.clock()
+local gy=findGround(np,target)
+if gy and math.abs(gy-np.Y)>120 then gy=nil end
+groundY=gy
+end
 local look=nr.CFrame.LookVector
 local flat=Vector3.new(look.X,0,look.Z)
 if flat.Magnitude>0.01 then flat=flat.Unit else flat=Vector3.zero end
@@ -670,69 +1419,364 @@ holdPos=root.CFrame
 end)
 
 RS.Stepped:Connect(function()
-if not farm or (not target and not holdPos) then restoreCollide() return end
+if not farm or (not target and not holdPos) then return end
 local ch=player.Character
 if not ch then return end
 for _,p in ipairs(ch:GetDescendants()) do
-if p:IsA("BasePart") and p.CanCollide then
-noclipped[p]=true
-p.CanCollide=false
-end
+if p:IsA("BasePart") and p.CanCollide then p.CanCollide=false end
 end
 end)
 
--- 🛡️ ANTI-QUEDA: guarda o último chão firme; se cair no vazio, volta pra lá
-local lastSafe=nil
-RS.Heartbeat:Connect(function()
-local root,ch=getRoot(),player.Character
-local hum=ch and ch:FindFirstChildOfClass("Humanoid")
-if not root or not hum or hum.Health<=0 then return end
-if (farm and (target or holdPos)) or hold then return end
-if hum.FloorMaterial~=Enum.Material.Air then
-lastSafe=root.Position
-elseif lastSafe and (root.Position.Y<lastSafe.Y-ANTI_FALL_DROP or root.AssemblyLinearVelocity.Y<-150) then
-restoreCollide()
-root.CFrame=CFrame.new(lastSafe+Vector3.new(0,5,0))
-root.AssemblyLinearVelocity=Vector3.zero
-root.AssemblyAngularVelocity=Vector3.zero
-statusLabel.Text="🛡️ anti-queda: voltei pro chão"
+player.CharacterAdded:Connect(function()
+holdPos=nil
+groundY=nil
+hold=false
+end)
+
+-- 🔵 BOLINHA (abre/fecha o painel) + 🖱️ AUTO CLIQUE SEPARADO (arraste as duas pra onde quiser)
+do
+local function makeFloat(txt,size,pos,onTap)
+local b=new("TextButton",{Size=UDim2.fromOffset(size,size),Position=pos,Text=txt,Font=Enum.Font.GothamBold,TextSize=size>=50 and 12 or 22,TextColor3=Color3.new(1,1,1),BackgroundColor3=OFF,AutoButtonColor=false,ZIndex=50},gui)
+round(b,size/2)
+local st=stroke(b,2)
+st.Transparency=0.1
+table.insert(SX.floats,b)
+local down,moved,ds,sp,id=false,false,nil,nil,nil
+b.InputBegan:Connect(function(i)
+local t=i.UserInputType
+if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+down,moved,ds,sp,id=true,false,i.Position,b.Position,i
 end
 end)
+UIS.InputChanged:Connect(function(i)
+if not down then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.Touch then
+if i~=id then return end
+elseif t~=Enum.UserInputType.MouseMovement then
+return
+end
+local d=i.Position-ds
+if d.Magnitude>6 then moved=true end
+if moved then b.Position=UDim2.new(sp.X.Scale,sp.X.Offset+d.X,sp.Y.Scale,sp.Y.Offset+d.Y) end
+end)
+UIS.InputEnded:Connect(function(i)
+if not down then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.Touch then
+if i~=id then return end
+elseif t~=Enum.UserInputType.MouseButton1 then
+return
+end
+down=false
+if not moved then onTap() end
+end)
+return b,st
+end
 
--- ➖ MINIMIZAR E ✋ ARRASTAR
-local mini=false
-title.MouseButton1Click:Connect(function()
-mini=not mini
-content.Visible=not mini
-wallpaper.Visible=hasWp and not mini
-panel.Size=mini and MINI or FULL
-title.Text="👑 EQP CAØS SANTIX v7.1 "..(mini and "[+]" or "[-]")
+local bubble=makeFloat("👺",46,UDim2.new(1,-62,0.3,0),function()
+holder.Visible=not holder.Visible
+end)
+bubble.BackgroundColor3=ON
+
+local acBtn,acSt=makeFloat("🖱️\nAUTO",50,UDim2.new(0,14,0.45,0),function()
+setSlot("attack",not slots.attack.on)
+end)
+acBtn.Visible=false -- sem bolinha do mouse na tela (o ⚔️ fica só no painel, junto das habilidades)
+refreshAC=function()
+local on=slots.attack.on
+acBtn.BackgroundColor3=on and ON or OFF
+acSt.Color=on and Color3.new(1,1,1) or ACC
+acSt.Transparency=on and 0 or 0.25
+end
+refreshAC()
+
+minBtn.MouseButton1Click:Connect(function()
+holder.Visible=false
 end)
 
-local drag,ds,sp=false,nil,nil
+-- 🔴 pontinho vermelho mostra onde cada toque do auto clique cai
+local mk=new("Frame",{Size=UDim2.fromOffset(28,28),AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=Color3.fromRGB(255,60,90),BackgroundTransparency=1,ZIndex=60},gui)
+round(mk,14)
+local showMarks=true
+local TS=game:GetService("TweenService")
+showTap=function(x,y)
+if not showMarks or not mk.Parent then return end
+local ins=gui.IgnoreGuiInset and Vector2.zero or GS:GetGuiInset()
+mk.Position=UDim2.fromOffset(x-ins.X,y-ins.Y)
+mk.BackgroundTransparency=0.1
+TS:Create(mk,TweenInfo.new(0.25),{BackgroundTransparency=1}):Play()
+end
+local keep=content
+content=pages.COMBATE
+local mkBtn
+mkBtn=btn("👁️ VER TOQUES: ON",0,160,175,30,function()
+showMarks=not showMarks
+mkBtn.Text=showMarks and "👁️ VER TOQUES: ON" or "👁️ VER TOQUES: OFF"
+mkBtn.BackgroundColor3=showMarks and ACC or OFF
+end)
+mkBtn.BackgroundColor3=ACC
+btn("🔬 TESTAR ⚔️ (1 toque)",RX,196,175,30,function()
+local s,x,y=SX.report()
+statusLabel.Text=s
+if showTap then showTap(x,y) end
+task.spawn(locked,"attack")
+end)
+local SPD={{"NORMAL",100,0.5,0.1},{"RÁPIDO",200,0.25,0.05},{"EXTREMO",400,0.12,0.03},{"SEGURAR",0,0.1,0.1}}
+local spdBtn
+local function setSpeed(i)
+SX.sp=i
+local v=SPD[i]
+SX.wait=v[3]
+SX.hold=v[4]
+SX.mode=(i==4) and 4 or 1
+if i~=4 then SX.holdStop() end
+spdBtn.Text=(i==4) and "⚡ ESPADA SEGURAR" or ("⚡ ESPADA "..v[1].." "..v[2].."%")
+end
+spdBtn=btn("",RX,160,175,30,function()
+setSpeed(SX.sp%4+1)
+end)
+setSpeed(1)
+local cdBox=box("⏱️ Intervalo habilidades (s)",tostring(SKILL_TICK),0,196,175,30)
+cdBox.FocusLost:Connect(function()
+local v=tonumber(cdBox.Text)
+if v then SKILL_TICK=math.clamp(v,0.1,5) end
+cdBox.Text=tostring(SKILL_TICK)
+end)
+content=keep
+
+task.spawn(function()
+while gui.Parent do
+task.wait(0.5)
+acBtn.Text=slots.attack.on and ("🖱️\n"..acCount) or "🖱️\nAUTO"
+end
+end)
+end
+closeBtn.MouseButton1Click:Connect(function()
+farm=false
+autoPortal=false
+autoForge=false
+master=false
+hold=false
+holdPos=nil
+gui:Destroy()
+end)
+
+local drag,ds,sp,dragId=false,nil,nil,nil
 title.InputBegan:Connect(function(i)
 local t=i.UserInputType
 if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
 drag=true
 ds=i.Position
-sp=panel.Position
+sp=holder.Position
+dragId=i
 end
 end)
 UIS.InputChanged:Connect(function(i)
 local t=i.UserInputType
-if drag and (t==Enum.UserInputType.MouseMovement or t==Enum.UserInputType.Touch) then
+if not drag then return end
+if t==Enum.UserInputType.Touch and i~=dragId then return end
+if t==Enum.UserInputType.MouseMovement or t==Enum.UserInputType.Touch then
 local d=i.Position-ds
-panel.Position=UDim2.new(sp.X.Scale,sp.X.Offset+d.X,sp.Y.Scale,sp.Y.Offset+d.Y)
+holder.Position=UDim2.new(sp.X.Scale,sp.X.Offset+d.X,sp.Y.Scale,sp.Y.Offset+d.Y)
 end
 end)
 UIS.InputEnded:Connect(function(i)
 local t=i.UserInputType
+if t==Enum.UserInputType.Touch and i~=dragId then return end
 if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
 drag=false
 end
 end)
 
-print("[SANTIX] v7.1 carregado")
+-- 🎨 TEMA: cores + transparência (salva em arquivo se o executor deixar)
+do
+local function init()
+local HS=game:GetService("HttpService")
+local FILE="santix_tema.json"
+local PRESETS={
+{"Roxo",Color3.fromRGB(165,90,255)},
+{"Vermelho",Color3.fromRGB(255,70,90)},
+{"Laranja",Color3.fromRGB(255,140,50)},
+{"Dourado",Color3.fromRGB(255,200,60)},
+{"Verde",Color3.fromRGB(60,225,125)},
+{"Ciano",Color3.fromRGB(45,215,235)},
+{"Azul",Color3.fromRGB(75,150,255)},
+{"Rosa",Color3.fromRGB(255,100,190)}}
+local DEFAULT=PRESETS[1][2]
+local accent=DEFAULT
+local tr=0
+
+local function save()
+pcall(function()
+if writefile then
+writefile(FILE,HS:JSONEncode({r=accent.R,g=accent.G,b=accent.B,t=tr}))
+end
+end)
+end
+pcall(function()
+if isfile and readfile and isfile(FILE) then
+local d=HS:JSONDecode(readfile(FILE))
+if d and d.r and d.g and d.b then accent=Color3.new(d.r,d.g,d.b) end
+if d and d.t then tr=math.clamp(d.t,0,0.85) end
+end
+end)
+
+local function derive(c)
+local h,s,v=c:ToHSV()
+local function hsv(ss,vv) return Color3.fromHSV(h,math.clamp(ss,0,1),math.clamp(vv,0,1)) end
+local so=s*1.17
+return {acc=c,on=hsv(so,math.max(v*0.88,0.5)),off=hsv(so,0.18),bg=hsv(so,0.14),p1=hsv(so,0.27),p2=hsv(so,0.095)}
+end
+
+local function applyColors(c)
+local n=derive(c)
+local list={{ACC,n.acc},{ON,n.on},{OFF,n.off}}
+for _,o in ipairs(gui:GetDescendants()) do
+if not o:GetAttribute("nt") then
+if o:IsA("GuiObject") then
+local v=o.BackgroundColor3
+for _,p in ipairs(list) do
+if v==p[1] then
+o.BackgroundColor3=p[2]
+break
+end
+end
+elseif o:IsA("UIStroke") then
+local v=o.Color
+for _,p in ipairs(list) do
+if v==p[1] then
+o.Color=p[2]
+break
+end
+end
+end
+end
+end
+ACC,ON,OFF=n.acc,n.on,n.off
+panel.BackgroundColor3=n.bg
+local g=panel:FindFirstChildOfClass("UIGradient")
+if g then g.Color=ColorSequence.new(n.p1,n.p2) end
+for k,tb in pairs(tabs) do
+if tb.page.Visible then
+selectTab(k)
+break
+end
+end
+end
+
+local base={}
+local function glass()
+if next(base)==nil then
+for _,o in ipairs(panel:GetDescendants()) do
+if (o:IsA("TextButton") or o:IsA("TextBox")) and not o:GetAttribute("nt") and o.BackgroundTransparency<0.99 then
+base[o]=o.BackgroundTransparency
+end
+end
+base[foot]=foot.BackgroundTransparency
+end
+for o,b in pairs(base) do
+if o.Parent then o.BackgroundTransparency=b+(1-b)*tr*0.9 end
+end
+panel.BackgroundTransparency=0.03+0.97*tr
+end
+
+local keep=content
+content=pages.VISUAL
+label("🎨 COR DO PAINEL",0,0,370,22,Color3.fromRGB(240,228,255),14)
+local nameLbl=label("",200,0,170,22,Color3.fromRGB(190,175,230),12)
+nameLbl.TextXAlignment=Enum.TextXAlignment.Right
+nameLbl.Text="Roxo"
+for i,p in ipairs(PRESETS) do
+local b=new("TextButton",{Position=UDim2.fromOffset((i-1)*44,28),Size=UDim2.fromOffset(36,36),Text="",AutoButtonColor=true,BackgroundColor3=p[2]},content)
+b:SetAttribute("nt",true)
+round(b,18)
+stroke(b,2)
+b.MouseButton1Click:Connect(function()
+accent=p[2]
+applyColors(accent)
+nameLbl.Text=p[1]
+save()
+end)
+end
+
+local trLbl=label("",0,76,370,22,Color3.fromRGB(240,228,255),14)
+local track=new("Frame",{Position=UDim2.fromOffset(8,114),Size=UDim2.fromOffset(330,12),BackgroundColor3=OFF,BorderSizePixel=0,Active=true},content)
+round(track,6)
+local fill=new("Frame",{Size=UDim2.fromScale(0,1),BackgroundColor3=ACC,BorderSizePixel=0},track)
+round(fill,6)
+local knob=new("Frame",{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0,0.5),Size=UDim2.fromOffset(24,24),BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0,ZIndex=3},track)
+knob:SetAttribute("nt",true)
+round(knob,12)
+local function setSlider()
+local rel=tr/0.85
+fill.Size=UDim2.fromScale(rel,1)
+knob.Position=UDim2.fromScale(rel,0.5)
+trLbl.Text="🫧 TRANSPARÊNCIA: "..math.floor(tr/0.85*100+0.5).."%"
+end
+local dragging,dragIn=false,nil
+local function fromX(px)
+local rel=math.clamp((px-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1)
+tr=rel*0.85
+setSlider()
+glass()
+end
+track.InputBegan:Connect(function(i)
+local t=i.UserInputType
+if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+dragging,dragIn=true,i
+fromX(i.Position.X)
+end
+end)
+UIS.InputChanged:Connect(function(i)
+if not dragging then return end
+if i.UserInputType==Enum.UserInputType.MouseMovement or (i.UserInputType==Enum.UserInputType.Touch and i==dragIn) then
+fromX(i.Position.X)
+end
+end)
+UIS.InputEnded:Connect(function(i)
+if dragging and (i==dragIn or i.UserInputType==Enum.UserInputType.MouseButton1) then
+dragging=false
+save()
+end
+end)
+
+local hexBox=box("#HEX (ex: FF3366)","",0,146,175,30)
+local function parseHex(s)
+s=tostring(s):gsub("[#%s]","")
+if #s~=6 or not s:match("^%x+$") then return nil end
+return Color3.fromRGB(tonumber(s:sub(1,2),16),tonumber(s:sub(3,4),16),tonumber(s:sub(5,6),16))
+end
+btn("🎨 APLICAR COR HEX",185,146,175,30,function()
+local c=parseHex(hexBox.Text)
+if not c then
+statusLabel.Text="⚠️ HEX inválido (use 6 letras/números, ex: FF3366)"
+return
+end
+accent=c
+applyColors(accent)
+nameLbl.Text="#"..string.upper((hexBox.Text:gsub("[#%s]","")))
+save()
+end)
+btn("↩️ RESTAURAR PADRÃO",0,186,175,30,function()
+accent=DEFAULT
+tr=0
+applyColors(accent)
+setSlider()
+glass()
+nameLbl.Text="Roxo"
+save()
+end)
+content=keep
+
+setSlider()
+if accent~=ACC then applyColors(accent) end
+glass()
+end
+init()
+end
+
+print("[SANTIX] v7.5 carregado")
 -- FIM
 
 end)
