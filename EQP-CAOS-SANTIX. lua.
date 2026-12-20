@@ -41,16 +41,16 @@ if old then old:Destroy() end
 local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
 local WALLPAPER_TRANSPARENCY=0.5
 local FARM_HEIGHT,FARM_DISTANCE=-10,0
-local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
+local CLICK_DELAY,ATTACK_HOLD=0.2,0.1
 local FARM_FROM_GROUND=true -- true: o -10 conta a partir do chão (NPC grande não te levanta)
 local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
 local SURFACE_DELAY=4 -- segundos de espera depois que o último NPC morre
 local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
 local SLOT_POS={
-attack=Vector2.new(0.875,0.739),
-skill1=Vector2.new(0.8205,0.609),
-skill2=Vector2.new(0.776,0.762),
-skill3=Vector2.new(0.900,0.553)}
+attack=Vector2.new(0.875,0.738),
+skill1=Vector2.new(0.821,0.608),
+skill2=Vector2.new(0.776,0.764),
+skill3=Vector2.new(0.900,0.552)}
 -- ⏱️ HABILIDADES: as 3 são apertadas juntas, de SKILL_TICK em SKILL_TICK segundos.
 -- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
 local SKILL_TICK=0.5
@@ -249,9 +249,9 @@ pcall(function() firesignal(sb.Activated) end)
 end
 return
 end
-pressAt(x,y,ATTACK_HOLD,2)
+pressAt(x,y,ATTACK_HOLD)
 local b=slots.attack.bound
-if b and b.Parent and firesignal and not slots.attack.pos then
+if b and b.Parent and firesignal then
 pcall(function() firesignal(b.MouseButton1Click) end)
 pcall(function() firesignal(b.Activated) end)
 end
@@ -269,15 +269,12 @@ pcall(pressSlot,k)
 busy=false
 end
 
--- ⚔️ AUTO CLIQUE (sem parar; no celular usa um toque próprio, então as habilidades não travam o ataque)
+-- ⚔️ AUTO CLIQUE (ataque, mesmo tempo do original)
 task.spawn(function()
 while gui.Parent do
 if master and slots.attack.on then
-if UIS.TouchEnabled then
-pcall(pressSlot,"attack")
-else
 locked("attack")
-end
+task.wait(0.05)
 end
 task.wait(CLICK_DELAY)
 end
@@ -392,13 +389,12 @@ local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
 for _,o in ipairs(objs) do
 if o:IsDescendantOf(gui) then return end
 end
-slots.attack.pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
 local o=objs[1]
-if o then
-slots.attack.bound=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton") or o
-end
-print("[SANTIX] ataque capturado em",slots.attack.pos)
-statusLabel.Text="✅ ataque capturado"
+if not o then return end
+local target=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton") or o
+slots.attack.bound=target
+print("[SANTIX] ataque capturado:",target:GetFullName())
+statusLabel.Text="✅ ataque: "..target.Name
 capReset()
 end)
 
