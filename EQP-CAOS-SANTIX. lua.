@@ -42,6 +42,8 @@ local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
 local WALLPAPER_TRANSPARENCY=0.5
 local FARM_HEIGHT,FARM_DISTANCE=-10,0
 local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
+local SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
+local EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
 local FARM_FROM_GROUND=true -- true: o -10 conta a partir do chão (NPC grande não te levanta)
 local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
 local SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
@@ -106,7 +108,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.1</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.2</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -442,6 +444,29 @@ acCount=acCount+1
 if showTap then showTap(x,y) end
 end
 
+-- ⚡ EXTREMO: dispara N ataques de uma vez (so sinais + Tool:Activate, sem esperar toque)
+function SX.burst(n)
+local x,y,tb,cov=SX.aim()
+if cov then dodge(cov) end
+local b=tb or slots.attack.bound
+local gy=y-GS:GetGuiInset().Y
+local ch=player.Character
+local tool=ch and ch:FindFirstChildOfClass("Tool")
+for _=1,n do
+if b and b.Parent then
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+if tool then pcall(function() tool:Activate() end) end
+end
+acCount=acCount+n
+if showTap then showTap(x,y) end
+end
+
 -- relatório pro botão TESTAR
 function SX.report()
 local x,y,tb,cov=SX.aim()
@@ -493,7 +518,7 @@ local forgeActive=false
 -- ⚔️ AUTO CLIQUE (sem parar; no celular usa um toque próprio, então as habilidades não travam o ataque)
 task.spawn(function()
 while gui.Parent do
-if slots.attack.on and not forgeActive then
+if slots.attack.on and not forgeActive and SPEED_MODE=="normal" then
 if bindAttack and not slots.attack.pos and not (slots.attack.at and slots.attack.at.Parent) and os.clock()-lastAB>10 then
 lastAB=os.clock()
 pcall(bindAttack)
@@ -511,6 +536,30 @@ end
 task.wait(CLICK_DELAY)
 end
 SX.holdStop()
+end)
+
+-- ⚡ AUTO CLIQUE EXTREMO: cada frame dispara (CPS / fps) cliques; 1 toque real a cada 0.15s
+task.spawn(function()
+local acc,lastReal=0,0
+while gui.Parent do
+local dt=RS.Heartbeat:Wait()
+if slots.attack.on and not forgeActive and SPEED_MODE=="extremo" then
+if bindAttack and not slots.attack.pos and not (slots.attack.at and slots.attack.at.Parent) and os.clock()-lastAB>10 then
+lastAB=os.clock()
+pcall(bindAttack)
+end
+acc=acc+EXTREME_CPS*math.min(dt,0.1)
+local n=math.min(math.floor(acc),40)
+acc=acc-n
+if n>0 then pcall(SX.burst,n) end
+if os.clock()-lastReal>0.15 then
+lastReal=os.clock()
+task.spawn(function() pcall(SX.attackOnce) end)
+end
+else
+acc=0
+end
+end
 end)
 
 -- 🔥 HABILIDADES (todas juntas, na mesma hora)
@@ -1483,6 +1532,20 @@ local s,x,y=SX.report()
 statusLabel.Text=s
 if showTap then showTap(x,y) end
 task.spawn(SX.attackOnce)
+end)
+local spdBtn
+local SPD_STEPS={{"normal",0},{"extremo",200},{"extremo",300},{"extremo",500}}
+local spdI=1
+spdBtn=btn("⚡ VELOCIDADE: NORMAL",RX,0,175,32,function()
+spdI=spdI%#SPD_STEPS+1
+SPEED_MODE,EXTREME_CPS=SPD_STEPS[spdI][1],(SPD_STEPS[spdI][2]>0 and SPD_STEPS[spdI][2] or EXTREME_CPS)
+if SPEED_MODE=="normal" then
+spdBtn.Text="⚡ VELOCIDADE: NORMAL"
+spdBtn.BackgroundColor3=OFF
+else
+spdBtn.Text="🔥 EXTREMO: "..EXTREME_CPS.."/s"
+spdBtn.BackgroundColor3=ACC
+end
 end)
 local cdBox=box("⏱️ Delay do clique (s)",tostring(CLICK_DELAY),0,196,175,30)
 cdBox.FocusLost:Connect(function()
