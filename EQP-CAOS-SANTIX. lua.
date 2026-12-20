@@ -1,74 +1,131 @@
--- EQP CAØS SANTIX v5.2
--- Painel + rastreamento e auto farm de NPCs
+-- 👑 EQP CAØS SANTIX v6.0
+-- Painel com quadrados de combate + auto farm + auto clique
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
+local VIM = game:GetService("VirtualInputManager")
 
 local player = Players.LocalPlayer
 
 local old = player.PlayerGui:FindFirstChild("EQPCAOSSANTIX")
 if old then old:Destroy() end
 
+----------------------------------------------------------------
+-- ⚙️ CONFIGURAÇÕES
+----------------------------------------------------------------
+local WALLPAPER_ID = "rbxassetid://0"   -- 🖼️ coloque o ID da sua imagem
+local WALLPAPER_TRANSPARENCY = 0.5      -- 0 = opaca, 1 = invisível
+
+local FARM_DISTANCE = 4     -- distância atrás do NPC
+local FARM_HEIGHT = 0       -- altura extra em relação ao NPC
+local CLICK_DELAY = 0.2     -- intervalo entre as rodadas de cliques
+
+local NPC_FOLDERS = {"NPCs","Mobs","Enemies","Entities"}
+
+-- Posição dos botões do jogo na tela (proporção, tirada do print)
+local SLOT_POSITIONS = {
+    attack = Vector2.new(0.875, 0.738),
+    skill1 = Vector2.new(0.821, 0.608),
+    skill2 = Vector2.new(0.776, 0.764),
+    skill3 = Vector2.new(0.900, 0.552),
+}
+
+local COLOR_OFF = Color3.fromRGB(35,35,50)
+local COLOR_ON = Color3.fromRGB(0,170,110)
+local COLOR_ACCENT = Color3.fromRGB(140,80,255)
+
+----------------------------------------------------------------
+-- 🖼️ INTERFACE BASE
+----------------------------------------------------------------
 local gui = Instance.new("ScreenGui")
 gui.Name = "EQPCAOSSANTIX"
 gui.ResetOnSpawn = false
+gui.DisplayOrder = 100
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local PANEL_FULL = UDim2.fromOffset(245, 540)
-local PANEL_MINI = UDim2.fromOffset(245, 38)
+local PANEL_FULL = UDim2.fromOffset(340, 290)
+local PANEL_MINI = UDim2.fromOffset(340, 38)
+
+local function corner(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 8)
+    c.Parent = obj
+    return c
+end
 
 local panel = Instance.new("Frame")
 panel.Size = PANEL_FULL
-panel.Position = UDim2.new(0.5, -122, 0.3, 0)
+panel.Position = UDim2.new(0.5, -170, 0.15, 0)
 panel.BackgroundColor3 = Color3.fromRGB(15,15,20)
 panel.BackgroundTransparency = 0.2
-panel.Parent = gui
-
-Instance.new("UICorner",panel).CornerRadius = UDim.new(0,12)
 panel.ClipsDescendants = true
+panel.Parent = gui
+corner(panel, 12)
 
--- Papel de parede (troque o ID pela sua imagem)
-local WALLPAPER_ID = "rbxassetid://0"   -- coloque seu ID aqui
-local WALLPAPER_TRANSPARENCY = 0.5      -- 0 = opaca, 1 = invisível
+local stroke = Instance.new("UIStroke")
+stroke.Color = COLOR_ACCENT
+stroke.Thickness = 1.5
+stroke.Parent = panel
 
+local hasWallpaper = WALLPAPER_ID ~= "rbxassetid://0"
 local wallpaper = Instance.new("ImageLabel")
 wallpaper.Name = "Wallpaper"
 wallpaper.Size = UDim2.fromScale(1,1)
-wallpaper.Position = UDim2.fromScale(0,0)
 wallpaper.BackgroundTransparency = 1
 wallpaper.Image = WALLPAPER_ID
 wallpaper.ImageTransparency = WALLPAPER_TRANSPARENCY
 wallpaper.ScaleType = Enum.ScaleType.Crop
 wallpaper.ZIndex = 0
+wallpaper.Visible = hasWallpaper
 wallpaper.Parent = panel
-
-Instance.new("UICorner",wallpaper).CornerRadius = UDim.new(0,12)
+corner(wallpaper, 12)
 
 local title = Instance.new("TextButton")
 title.Size = UDim2.new(1,0,0,38)
-title.Text = "EQP CAØS SANTIX v5.2 [-]"
+title.Text = "👑 EQP CAØS SANTIX v6.0 [-]"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 15
 title.TextColor3 = Color3.new(1,1,1)
 title.BackgroundTransparency = 1
 title.Parent = panel
 
-local heightBox = Instance.new("TextBox")
-heightBox.Position = UDim2.fromOffset(15,48)
-heightBox.Size = UDim2.new(1,-30,0,35)
-heightBox.PlaceholderText = "Altura: -100 até 100"
-heightBox.Text = "0"
-heightBox.Parent = panel
+local content = Instance.new("Frame")
+content.Position = UDim2.fromOffset(0,38)
+content.Size = UDim2.new(1,0,1,-38)
+content.BackgroundTransparency = 1
+content.Parent = panel
 
-local function makeButton(name,y,callback)
+local function makeButton(text, x, y, w, h, callback)
     local b = Instance.new("TextButton")
-    b.Position = UDim2.fromOffset(15,y)
-    b.Size = UDim2.new(1,-30,0,32)
-    b.Text = name
-    b.BackgroundColor3 = Color3.fromRGB(35,35,45)
+    b.Position = UDim2.fromOffset(x, y)
+    b.Size = UDim2.fromOffset(w, h)
+    b.Text = text
+    b.TextWrapped = true
+    b.TextSize = 13
+    b.Font = Enum.Font.GothamBold
+    b.BackgroundColor3 = COLOR_OFF
     b.TextColor3 = Color3.new(1,1,1)
-    b.Parent = panel
+    b.Parent = content
+    corner(b, 8)
     b.MouseButton1Click:Connect(callback)
     return b
+end
+
+local function makeLabel(text, x, y, w, h, color, size)
+    local l = Instance.new("TextLabel")
+    l.Position = UDim2.fromOffset(x, y)
+    l.Size = UDim2.fromOffset(w, h)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = size or 13
+    l.TextColor3 = color or Color3.new(1,1,1)
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.TextTruncate = Enum.TextTruncate.AtEnd
+    l.Parent = content
+    return l
 end
 
 local function getRoot()
@@ -76,10 +133,32 @@ local function getRoot()
     return character and character:FindFirstChild("HumanoidRootPart")
 end
 
+local function getNpcRoot(npc)
+    return npc and (npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart)
+end
+
+----------------------------------------------------------------
+-- 📏 COLUNA DA DIREITA: ALTURA E POSIÇÃO
+----------------------------------------------------------------
+local RIGHT_X = 175
+
+local heightBox = Instance.new("TextBox")
+heightBox.Position = UDim2.fromOffset(RIGHT_X, 8)
+heightBox.Size = UDim2.fromOffset(150, 30)
+heightBox.PlaceholderText = "📏 Altura -100 a 100"
+heightBox.Text = "0"
+heightBox.Font = Enum.Font.GothamBold
+heightBox.TextSize = 13
+heightBox.TextColor3 = Color3.new(1,1,1)
+heightBox.PlaceholderColor3 = Color3.fromRGB(160,160,170)
+heightBox.BackgroundColor3 = COLOR_OFF
+heightBox.Parent = content
+corner(heightBox, 8)
+
 local holdEnabled = false
 local holdConnection
 
-makeButton("APLICAR ALTURA",92,function()
+makeButton("📏 APLICAR ALTURA", RIGHT_X, 44, 150, 30, function()
     local value = tonumber(heightBox.Text)
     local root = getRoot()
     if not value or not root then return end
@@ -103,7 +182,7 @@ makeButton("APLICAR ALTURA",92,function()
     end)
 end)
 
-makeButton("SUBIR +10",132,function()
+makeButton("⬆️ SUBIR +10", RIGHT_X, 80, 150, 30, function()
     local root = getRoot()
     if root then
         holdEnabled = false
@@ -111,7 +190,7 @@ makeButton("SUBIR +10",132,function()
     end
 end)
 
-makeButton("DETECTAR SOLO",172,function()
+makeButton("🏔️ DETECTAR SOLO", RIGHT_X, 116, 150, 30, function()
     local root = getRoot()
     local character = player.Character
     if not root or not character then return end
@@ -136,7 +215,7 @@ makeButton("DETECTAR SOLO",172,function()
     end
 end)
 
-makeButton("RECUPERAR / ZERAR",212,function()
+makeButton("🔄 ZERAR / RECUPERAR", RIGHT_X, 152, 150, 30, function()
     holdEnabled = false
     if holdConnection then
         holdConnection:Disconnect()
@@ -147,7 +226,7 @@ makeButton("RECUPERAR / ZERAR",212,function()
     if root then root.AssemblyLinearVelocity = Vector3.zero end
 end)
 
-makeButton("CENTRALIZAR",252,function()
+makeButton("📍 CENTRALIZAR", RIGHT_X, 188, 150, 30, function()
     local root = getRoot()
     if root then
         local p = root.Position
@@ -156,58 +235,198 @@ makeButton("CENTRALIZAR",252,function()
 end)
 
 ----------------------------------------------------------------
--- AUTO FARM
+-- ⚔️ COLUNA DA ESQUERDA: QUADRADOS DE COMBATE (AUTO CLIQUE)
 ----------------------------------------------------------------
+local slotOrder = {"attack","skill1","skill2","skill3"}
 
--- Nomes das pastas onde ficam os NPCs (adicione outras se precisar)
-local folders = {"NPCs","Mobs","Enemies","Entities"}
+local slots = {
+    attack = {label = "⚔️\nATAQUE", enabled = false, button = nil},
+    skill1 = {label = "🔥\nHAB 1", enabled = false, button = nil},
+    skill2 = {label = "🌀\nHAB 2", enabled = false, button = nil},
+    skill3 = {label = "⚡\nHAB 3", enabled = false, button = nil},
+}
 
-local FARM_DISTANCE = 4      -- distância atrás do NPC
-local FARM_HEIGHT = 0        -- altura extra em relação ao NPC
-local ATTACK_DELAY = 0.2     -- intervalo entre ataques (segundos)
-
-local selectedNPC
-local farmEnabled = false
-
-local targetLabel = Instance.new("TextLabel")
-targetLabel.Position = UDim2.fromOffset(15,292)
-targetLabel.Size = UDim2.new(1,-30,0,25)
-targetLabel.BackgroundTransparency = 1
-targetLabel.TextColor3 = Color3.fromRGB(0,255,170)
-targetLabel.Text = "ALVO: NENHUM"
-targetLabel.TextScaled = true
-targetLabel.Parent = panel
-
-local function getNpcRoot(npc)
-    return npc and (npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart)
+local function refreshSlot(key)
+    local slot = slots[key]
+    slot.ui.BackgroundColor3 = slot.enabled and COLOR_ON or COLOR_OFF
 end
 
-local function findNearestNPC()
+local function setSlot(key, value)
+    slots[key].enabled = value
+    refreshSlot(key)
+end
+
+local slotLayout = {
+    attack = {15, 8},
+    skill1 = {95, 8},
+    skill2 = {15, 70},
+    skill3 = {95, 70},
+}
+
+for _,key in ipairs(slotOrder) do
+    local pos = slotLayout[key]
+    slots[key].ui = makeButton(slots[key].label, pos[1], pos[2], 70, 56, function()
+        setSlot(key, not slots[key].enabled)
+    end)
+    slots[key].ui.TextSize = 14
+end
+
+-- Clique simulado na tela
+local function pressAt(x, y)
+    local ok = pcall(function()
+        if UIS.TouchEnabled then
+            VIM:SendTouchEvent(1, 0, x, y)
+            task.wait(0.03)
+            VIM:SendTouchEvent(1, 2, x, y)
+        else
+            VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
+            task.wait(0.03)
+            VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
+        end
+    end)
+    return ok
+end
+
+local function slotPosition(key)
+    local btn = slots[key].button
+
+    if btn and btn.Parent then
+        local inset = GuiService:GetGuiInset()
+        local c = btn.AbsolutePosition + btn.AbsoluteSize / 2 + inset
+        return c.X, c.Y
+    end
+
+    local screen = workspace.CurrentCamera.ViewportSize
+    local ratio = SLOT_POSITIONS[key]
+    return ratio.X * screen.X, ratio.Y * screen.Y
+end
+
+local function pressSlot(key)
+    local x, y = slotPosition(key)
+    pressAt(x, y)
+
+    -- ataque também aciona a arma equipada
+    if key == "attack" then
+        local char = player.Character
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if tool then
+            pcall(function() tool:Activate() end)
+        end
+    end
+end
+
+task.spawn(function()
+    while gui.Parent do
+        for _,key in ipairs(slotOrder) do
+            if slots[key].enabled then
+                pressSlot(key)
+                task.wait(0.05)
+            end
+        end
+
+        task.wait(CLICK_DELAY)
+    end
+end)
+
+-- 🔍 Ajusta os quadrados aos botões reais do jogo
+local function reallyVisible(obj)
+    local current = obj
+    while current and current ~= player.PlayerGui do
+        if current:IsA("GuiObject") and not current.Visible then
+            return false
+        end
+        if current:IsA("ScreenGui") and not current.Enabled then
+            return false
+        end
+        current = current.Parent
+    end
+    return true
+end
+
+local statusLabel -- definido mais abaixo
+
+local function bindGameButtons()
+    local screen = workspace.CurrentCamera.ViewportSize
+    local inset = GuiService:GetGuiInset()
+    local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
+
+    local candidates = {}
+    for _,obj in ipairs(player.PlayerGui:GetDescendants()) do
+        if obj:IsA("GuiButton")
+        and not obj:IsDescendantOf(gui)
+        and not (touchGui and obj:IsDescendantOf(touchGui))
+        and obj.AbsoluteSize.X >= 30
+        and reallyVisible(obj) then
+            table.insert(candidates, obj)
+        end
+    end
+
+    local found = 0
+
+    for _,key in ipairs(slotOrder) do
+        local ratio = SLOT_POSITIONS[key]
+        local best, bestDist = nil, math.huge
+
+        for _,obj in ipairs(candidates) do
+            local c = obj.AbsolutePosition + obj.AbsoluteSize / 2 + inset
+            local dist = (Vector2.new(c.X / screen.X, c.Y / screen.Y) - ratio).Magnitude
+
+            if dist < bestDist then
+                best, bestDist = obj, dist
+            end
+        end
+
+        if best and bestDist < 0.08 then
+            slots[key].button = best
+            found += 1
+            print("[SANTIX] "..key.." =", best:GetFullName())
+        end
+    end
+
+    return found
+end
+
+makeButton("🔍 AJUSTAR BOTÕES", 15, 134, 150, 30, function()
+    local found = bindGameButtons()
+    statusLabel.Text = "🔍 ajustei "..found.."/4 botões"
+end)
+
+----------------------------------------------------------------
+-- 🤖 AUTO FARM
+----------------------------------------------------------------
+local selectedNPC
+local enemyCount = 0
+local farmEnabled = false
+
+local function scanContainers(containers)
     local root = getRoot()
-    if not root then return nil end
+    if not root then return nil, 0 end
 
-    local nearest
-    local shortest = math.huge
-    local checked = {}
+    local char = player.Character
+    local nearest, shortest, count = nil, math.huge, 0
+    local seen = {}
 
-    for _,name in ipairs(folders) do
-        local folder = workspace:FindFirstChild(name)
+    for _,container in ipairs(containers) do
+        for _,obj in ipairs(container:GetDescendants()) do
+            if obj:IsA("Humanoid") and obj.Health > 0 then
+                local model = obj.Parent
 
-        if folder then
-            for _,obj in ipairs(folder:GetDescendants()) do
-                if obj:IsA("Model") and not checked[obj] then
-                    checked[obj] = true
+                if model
+                and model:IsA("Model")
+                and not seen[model]
+                and model ~= char
+                and not (char and model:IsDescendantOf(char))
+                and not Players:GetPlayerFromCharacter(model) then
+                    seen[model] = true
 
-                    local hum = obj:FindFirstChildOfClass("Humanoid")
-                    local npcRoot = getNpcRoot(obj)
-
-                    if hum and hum.Health > 0 and npcRoot then
-                        local distance =
-                            (root.Position-npcRoot.Position).Magnitude
+                    local npcRoot = getNpcRoot(model)
+                    if npcRoot then
+                        count += 1
+                        local distance = (root.Position - npcRoot.Position).Magnitude
 
                         if distance < shortest then
                             shortest = distance
-                            nearest = obj
+                            nearest = model
                         end
                     end
                 end
@@ -215,77 +434,87 @@ local function findNearestNPC()
         end
     end
 
-    return nearest
+    return nearest, count
 end
 
--- Alternativa: procura inimigos em qualquer lugar do jogo
--- (qualquer Humanoid vivo que não seja jogador)
-local function findNearestNPCAnywhere()
-    local root = getRoot()
-    if not root then return nil end
-
-    local nearest
-    local shortest = math.huge
-
-    for _,hum in ipairs(workspace:GetDescendants()) do
-        if hum:IsA("Humanoid") and hum.Health > 0 then
-            local model = hum.Parent
-
-            if model
-            and model:IsA("Model")
-            and model ~= player.Character
-            and not Players:GetPlayerFromCharacter(model) then
-                local npcRoot = getNpcRoot(model)
-
-                if npcRoot then
-                    local distance =
-                        (root.Position - npcRoot.Position).Magnitude
-
-                    if distance < shortest then
-                        shortest = distance
-                        nearest = model
-                    end
-                end
-            end
-        end
+local function findTarget()
+    local containers = {}
+    for _,name in ipairs(NPC_FOLDERS) do
+        local folder = workspace:FindFirstChild(name)
+        if folder then table.insert(containers, folder) end
     end
 
-    return nearest
+    local nearest, count
+    if #containers > 0 then
+        nearest, count = scanContainers(containers)
+    end
+
+    -- se as pastas não tiverem nada, procura no jogo todo
+    if not nearest then
+        nearest, count = scanContainers({workspace})
+    end
+
+    return nearest, count or 0
 end
 
+local targetLabel
 local farmButton
-farmButton = makeButton("AUTO FARM: OFF",332,function()
+farmButton = makeButton("🤖 AUTO FARM: OFF", 15, 170, 150, 30, function()
     farmEnabled = not farmEnabled
 
     if farmEnabled then
-        holdEnabled = false -- desliga o travamento de altura
-        farmButton.Text = "AUTO FARM: ON"
+        holdEnabled = false
+        farmButton.Text = "🤖 AUTO FARM: ON"
+        farmButton.BackgroundColor3 = COLOR_ON
+        setSlot("attack", true)
     else
-        farmButton.Text = "AUTO FARM: OFF"
+        farmButton.Text = "🤖 AUTO FARM: OFF"
+        farmButton.BackgroundColor3 = COLOR_OFF
         selectedNPC = nil
-        targetLabel.Text = "ALVO: NENHUM"
+        targetLabel.Text = "🎯 ALVO: NENHUM"
+        statusLabel.Text = "💤 farm desligado"
+        setSlot("attack", false)
     end
 end)
 
+targetLabel = makeLabel("🎯 ALVO: NENHUM", 15, 206, 150, 20, Color3.fromRGB(0,255,170), 13)
+statusLabel = makeLabel("💤 farm desligado", 15, 228, 150, 18, Color3.fromRGB(200,200,210), 11)
+
 -- Escolhe / troca o alvo
 task.spawn(function()
+    local lastTarget
+
     while gui.Parent do
         if farmEnabled then
-            local hum = selectedNPC
-                and selectedNPC:FindFirstChildOfClass("Humanoid")
+            local hum = selectedNPC and selectedNPC:FindFirstChildOfClass("Humanoid")
             local npcRoot = getNpcRoot(selectedNPC)
 
             if not selectedNPC
-                or not selectedNPC.Parent
-                or not hum
-                or hum.Health <= 0
-                or not npcRoot then
-                selectedNPC = findNearestNPC() or findNearestNPCAnywhere()
+            or not selectedNPC.Parent
+            or not hum
+            or hum.Health <= 0
+            or not npcRoot then
+                selectedNPC, enemyCount = findTarget()
             end
 
-            targetLabel.Text = selectedNPC
-                and ("ALVO: "..selectedNPC.Name)
-                or "ALVO: PROCURANDO..."
+            if selectedNPC ~= lastTarget then
+                lastTarget = selectedNPC
+                if selectedNPC then
+                    print("[SANTIX] alvo:", selectedNPC:GetFullName())
+                end
+            end
+
+            local root = getRoot()
+            local targetRoot = getNpcRoot(selectedNPC)
+
+            if selectedNPC and root and targetRoot then
+                local dist = math.floor((root.Position - targetRoot.Position).Magnitude)
+                targetLabel.Text = "🎯 "..selectedNPC.Name
+                statusLabel.Text = "👹 "..enemyCount.." inimigos • 📏 "..dist.." studs"
+            else
+                targetLabel.Text = "🔎 PROCURANDO..."
+                statusLabel.Text = "👹 0 inimigos achados"
+            end
         end
 
         task.wait(0.5)
@@ -308,195 +537,25 @@ RunService.Heartbeat:Connect(function()
     root.AssemblyLinearVelocity = Vector3.zero
 end)
 
--- Equipa a ferramenta e ataca
-task.spawn(function()
-    while gui.Parent do
-        if farmEnabled and selectedNPC then
-            local char = player.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            local tool = char and char:FindFirstChildOfClass("Tool")
-
-            if not tool and hum then
-                local backpackTool = player.Backpack:FindFirstChildOfClass("Tool")
-                if backpackTool then
-                    hum:EquipTool(backpackTool)
-                end
-            elseif tool then
-                tool:Activate()
-            end
-        end
-
-        task.wait(ATTACK_DELAY)
-    end
-end)
-
 ----------------------------------------------------------------
--- AUTO CLIQUE
--- Toque em "ESCOLHER BOTÕES", depois toque nos botões do jogo
--- que quer repetir (habilidades, ataque etc.)
-----------------------------------------------------------------
-local VIM = game:GetService("VirtualInputManager")
-local GuiService = game:GetService("GuiService")
-
-local CLICK_DELAY = 0.25 -- intervalo entre as rodadas de cliques
-local clickTargets = {}
-local autoClickEnabled = false
-local picking = false
-
-local function pressButton(btn)
-    if not btn or not btn.Parent or not btn.Visible then return end
-
-    local inset = GuiService:GetGuiInset()
-    local pos = btn.AbsolutePosition + btn.AbsoluteSize / 2
-    local x, y = pos.X + inset.X, pos.Y + inset.Y
-
-    pcall(function()
-        if UIS.TouchEnabled then
-            VIM:SendTouchEvent(1, 0, x, y)
-            task.wait(0.03)
-            VIM:SendTouchEvent(1, 2, x, y)
-        else
-            VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
-            task.wait(0.03)
-            VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
-        end
-    end)
-end
-
-local autoClickButton
-autoClickButton = makeButton("AUTO CLIQUE: OFF",372,function()
-    autoClickEnabled = not autoClickEnabled
-    autoClickButton.Text = autoClickEnabled
-        and "AUTO CLIQUE: ON"
-        or "AUTO CLIQUE: OFF"
-end)
-
-local pickButton
-local function updatePickText()
-    pickButton.Text = (picking and "ESCOLHENDO... (" or "ESCOLHER BOTÕES (")
-        ..#clickTargets..")"
-end
-
-pickButton = makeButton("ESCOLHER BOTÕES (0)",412,function()
-    picking = not picking
-    updatePickText()
-end)
-
-makeButton("LIMPAR BOTÕES",452,function()
-    clickTargets = {}
-    picking = false
-    updatePickText()
-end)
-
--- Detecta sozinho os botões do lado direito da tela
-local function reallyVisible(obj)
-    local current = obj
-    while current and current ~= player.PlayerGui do
-        if current:IsA("GuiObject") and not current.Visible then
-            return false
-        end
-        if current:IsA("ScreenGui") and not current.Enabled then
-            return false
-        end
-        current = current.Parent
-    end
-    return true
-end
-
-makeButton("DETECTAR AUTOMÁTICO",492,function()
-    local screen = workspace.CurrentCamera.ViewportSize
-    local touchGui = player.PlayerGui:FindFirstChild("TouchGui")
-
-    for _,obj in ipairs(player.PlayerGui:GetDescendants()) do
-        if obj:IsA("GuiButton")
-        and not obj:IsDescendantOf(gui)
-        and not (touchGui and obj:IsDescendantOf(touchGui))
-        and reallyVisible(obj) then
-            local size = obj.AbsoluteSize
-            local center = obj.AbsolutePosition + size / 2
-
-            local inRightSide = center.X / screen.X > 0.65
-                and center.Y / screen.Y > 0.3
-            local goodSize = size.X >= 30 and size.X <= screen.X * 0.15
-
-            if inRightSide and goodSize
-            and not table.find(clickTargets, obj) then
-                table.insert(clickTargets, obj)
-                print("[SANTIX] botão detectado:", obj:GetFullName())
-            end
-        end
-    end
-
-    updatePickText()
-end)
-
-UIS.InputBegan:Connect(function(input)
-    if not picking then return end
-    if input.UserInputType ~= Enum.UserInputType.Touch
-    and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
-        return
-    end
-
-    local objs = player.PlayerGui:GetGuiObjectsAtPosition(
-        input.Position.X,
-        input.Position.Y
-    )
-
-    -- toque no próprio painel não conta
-    for _,obj in ipairs(objs) do
-        if obj:IsDescendantOf(gui) then return end
-    end
-
-    local obj = objs[1]
-    if not obj then return end
-
-    local target = obj:IsA("GuiButton") and obj
-        or obj:FindFirstAncestorWhichIsA("GuiButton")
-        or obj
-
-    if not table.find(clickTargets, target) then
-        table.insert(clickTargets, target)
-        updatePickText()
-    end
-end)
-
-task.spawn(function()
-    while gui.Parent do
-        if autoClickEnabled then
-            for _,btn in ipairs(clickTargets) do
-                if not autoClickEnabled then break end
-                pressButton(btn)
-                task.wait(0.05)
-            end
-        end
-
-        task.wait(CLICK_DELAY)
-    end
-end)
-
-----------------------------------------------------------------
--- Minimizar
+-- ➖ MINIMIZAR
 ----------------------------------------------------------------
 local minimized = false
 
 title.MouseButton1Click:Connect(function()
     minimized = not minimized
 
-    for _,obj in ipairs(panel:GetChildren()) do
-        if obj ~= title and obj:IsA("GuiObject") then
-            obj.Visible = not minimized
-        end
-    end
-
+    content.Visible = not minimized
+    wallpaper.Visible = hasWallpaper and not minimized
     panel.Size = minimized and PANEL_MINI or PANEL_FULL
 
     title.Text = minimized
-        and "EQP CAØS SANTIX v5.2 [+]"
-        or "EQP CAØS SANTIX v5.2 [-]"
+        and "👑 EQP CAØS SANTIX v6.0 [+]"
+        or "👑 EQP CAØS SANTIX v6.0 [-]"
 end)
 
 ----------------------------------------------------------------
--- Arrastar no celular e PC
+-- ✋ ARRASTAR NO CELULAR E PC
 ----------------------------------------------------------------
 local dragging = false
 local dragStart, startPos
@@ -515,10 +574,10 @@ UIS.InputChanged:Connect(function(input)
         input.UserInputType == Enum.UserInputType.MouseMovement
         or input.UserInputType == Enum.UserInputType.Touch
     ) then
-        local delta = input.Position-dragStart
+        local delta = input.Position - dragStart
         panel.Position = UDim2.new(
-            startPos.X.Scale,startPos.X.Offset+delta.X,
-            startPos.Y.Scale,startPos.Y.Offset+delta.Y
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
         )
     end
 end)
