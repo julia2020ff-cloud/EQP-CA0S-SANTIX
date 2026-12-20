@@ -43,6 +43,8 @@ local WALLPAPER_TRANSPARENCY=0.5
 local FARM_HEIGHT,FARM_DISTANCE=-10,0
 local CLICK_DELAY,ATTACK_HOLD=0.2,0.1
 local FARM_FROM_GROUND=true -- true: o -10 conta a partir do chão (NPC grande não te levanta)
+local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
+local SURFACE_DELAY=4 -- segundos de espera depois que o último NPC morre
 local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
 local SLOT_POS={
 attack=Vector2.new(0.875,0.738),
@@ -54,6 +56,8 @@ skill3=Vector2.new(0.900,0.552)}
 local SKILL_TICK=0.5
 local SKILL_HOLD=0.1
 local ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
+local ULT_INTERVAL=15 -- segundos entre cada uso do punho
+local lastUlt=-99
 local OFF=Color3.fromRGB(35,35,50)
 local ON=Color3.fromRGB(0,170,110)
 local ACC=Color3.fromRGB(140,80,255)
@@ -278,12 +282,13 @@ task.wait(CLICK_DELAY)
 end
 end)
 
--- 🔥 HABILIDADES (todas juntas, na mesma hora)
+-- 🔥 HABILIDADES (juntas; o punho só a cada ULT_INTERVAL segundos)
 task.spawn(function()
 while gui.Parent do
 if master then
 for _,k in ipairs({"skill3","skill2","skill1"}) do
-if slots[k].on then
+if slots[k].on and (k~="skill3" or os.clock()-lastUlt>=ULT_INTERVAL) then
+if k=="skill3" then lastUlt=os.clock() end
 locked(k)
 task.wait(0.05)
 end
@@ -456,6 +461,7 @@ local target,enemies,farm,lastPos=nil,0,false,nil
 local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
+local holdPos=nil
 
 local function scan(containers)
 local root=getRoot()
@@ -521,7 +527,7 @@ end
 setMaster(prevMaster)
 local r=getRoot()
 if r and lastPos then
-r.CFrame=CFrame.new(lastPos+Vector3.new(0,6,0))
+r.CFrame=CFrame.new(lastPos.X,(groundY or lastPos.Y)+5,lastPos.Z)
 r.AssemblyLinearVelocity=Vector3.zero
 end
 lastPos=nil
@@ -550,14 +556,14 @@ local ex0={target}
 if player.Character then table.insert(ex0,player.Character) end
 rp0.FilterDescendantsInstances=ex0
 local r0=workspace:Raycast(tr0.Position,Vector3.new(0,-300,0),rp0)
-groundY=r0 and r0.Position.Y or nil
+if r0 then groundY=r0.Position.Y end
 end
 else
 idle=idle+1
-groundY=nil
 end
-if not target and idle>=6 and not surfaced and lastPos then
+if SURFACE_ON_IDLE and not target and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
 surfaced=true
+holdPos=nil
 local r=getRoot()
 if r then
 local rp=RaycastParams.new()
@@ -593,11 +599,21 @@ task.wait(0.5)
 end
 end)
 
+-- 📌 fixa no -10 do chão (com alvo segue o NPC; sem alvo fica parado onde estava)
 RS.Heartbeat:Connect(function()
-if not farm or not target then return end
+if not farm then holdPos=nil return end
 local root=getRoot()
+if not root then return end
+if not target then
+if holdPos then
+root.CFrame=holdPos
+root.AssemblyLinearVelocity=Vector3.zero
+root.AssemblyAngularVelocity=Vector3.zero
+end
+return
+end
 local nr=npcRootOf(target)
-if not root or not nr then return end
+if not nr then return end
 local np=nr.Position
 lastPos=np
 lastModel=target
@@ -606,8 +622,7 @@ local flat=Vector3.new(look.X,0,look.Z)
 if flat.Magnitude>0.01 then flat=flat.Unit else flat=Vector3.zero end
 local dist=tonumber(fdBox.Text) or FARM_DISTANCE
 local height=tonumber(fhBox.Text) or FARM_HEIGHT
-local by=np.Y
-if groundY then by=math.min(np.Y,groundY+3) end
+local by=groundY or np.Y
 local pos=Vector3.new(np.X,by,np.Z)-flat*dist+Vector3.new(0,height,0)
 local lt=Vector3.new(np.X,pos.Y,np.Z)
 if (lt-pos).Magnitude>0.1 then
@@ -617,10 +632,11 @@ root.CFrame=CFrame.new(pos)*(root.CFrame-root.CFrame.Position)
 end
 root.AssemblyLinearVelocity=Vector3.zero
 root.AssemblyAngularVelocity=Vector3.zero
+holdPos=root.CFrame
 end)
 
 RS.Stepped:Connect(function()
-if not farm or not target then return end
+if not farm or (not target and not holdPos) then return end
 local ch=player.Character
 if not ch then return end
 for _,p in ipairs(ch:GetDescendants()) do
