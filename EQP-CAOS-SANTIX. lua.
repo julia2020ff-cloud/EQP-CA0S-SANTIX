@@ -659,3 +659,5 @@ end)
 -- Atravessa o chão enquanto o farm está ligado (noclip)
 RunService.Stepped:Connect(function()
     if not farmEnabled then return end
+
+    
