@@ -1,4 +1,4 @@
--- 👑 EQP CAØS SANTIX v6.3 (compacto)
+-- 👑 EQP CAØS SANTIX v6.4 (compacto)
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
 local RS=game:GetService("RunService")
@@ -19,6 +19,11 @@ attack=Vector2.new(0.875,0.738),
 skill1=Vector2.new(0.821,0.608),
 skill2=Vector2.new(0.776,0.764),
 skill3=Vector2.new(0.900,0.552)}
+-- ⏱️ HABILIDADES (o ataque continua com CLICK_DELAY, sem mexer)
+-- skill1=HAB 2 | skill2=HAB 3 | skill3=ULTI (botão 4)
+local SKILL_CD={skill1=6.1,skill2=15.2,skill3=1} -- ULTI tenta a cada 1s: só sai quando a barra enche
+local SKILL_HOLD=0.15
+local TOUCH_ID={attack=1,skill1=2,skill2=3,skill3=4}
 local OFF=Color3.fromRGB(35,35,50)
 local ON=Color3.fromRGB(0,170,110)
 local ACC=Color3.fromRGB(140,80,255)
@@ -29,7 +34,7 @@ gui.Name="EQPCAOSSANTIX"
 gui.ResetOnSpawn=false
 gui.DisplayOrder=100
 gui.Parent=player:WaitForChild("PlayerGui")
-local FULL=UDim2.fromOffset(340,330)
+local FULL=UDim2.fromOffset(340,362)
 local MINI=UDim2.fromOffset(340,38)
 
 local function new(class,props,parent)
@@ -48,7 +53,7 @@ new("UIStroke",{Color=ACC,Thickness=1.5},panel)
 local hasWp=WALLPAPER_ID~="rbxassetid://0"
 local wallpaper=new("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image=WALLPAPER_ID,ImageTransparency=WALLPAPER_TRANSPARENCY,ScaleType=Enum.ScaleType.Crop,ZIndex=0,Visible=hasWp},panel)
 round(wallpaper,12)
-local title=new("TextButton",{Size=UDim2.new(1,0,0,38),Text="👑 EQP CAØS SANTIX v6.3 [-]",Font=Enum.Font.GothamBold,TextSize=15,TextColor3=Color3.new(1,1,1),BackgroundTransparency=1},panel)
+local title=new("TextButton",{Size=UDim2.new(1,0,0,38),Text="👑 EQP CAØS SANTIX v6.4 [-]",Font=Enum.Font.GothamBold,TextSize=15,TextColor3=Color3.new(1,1,1),BackgroundTransparency=1},panel)
 local content=new("Frame",{Position=UDim2.fromOffset(0,38),Size=UDim2.new(1,0,1,-38),BackgroundTransparency=1},panel)
 
 local function btn(text,x,y,w,h,cb)
@@ -147,9 +152,9 @@ end)
 local order={"attack","skill1","skill2","skill3"}
 local slots={
 attack={label="⚔️\nATAQUE",x=15,y=44},
-skill1={label="🔥\nHAB 1",x=95,y=44},
-skill2={label="🌀\nHAB 2",x=15,y=98},
-skill3={label="⚡\nHAB 3",x=95,y=98}}
+skill1={label="🌀\nHAB 2",x=95,y=44},
+skill2={label="⚡\nHAB 3",x=15,y=98},
+skill3={label="💥\nULTI 4",x=95,y=98}}
 
 local function setSlot(k,v)
 slots[k].on=v
@@ -163,12 +168,12 @@ setSlot(k,not s.on)
 end)
 end
 
-local function pressAt(x,y,h)
+local function pressAt(x,y,h,id)
 return pcall(function()
 if UIS.TouchEnabled then
-VIM:SendTouchEvent(1,0,x,y)
+VIM:SendTouchEvent(id or 1,0,x,y)
 task.wait(h or 0.03)
-VIM:SendTouchEvent(1,2,x,y)
+VIM:SendTouchEvent(id or 1,2,x,y)
 else
 VIM:SendMouseButtonEvent(x,y,0,true,game,0)
 task.wait(h or 0.03)
@@ -178,6 +183,7 @@ end)
 end
 
 local function slotPos(k)
+if slots[k].pos then return slots[k].pos.X,slots[k].pos.Y end
 local b=slots[k].bound
 if b and b.Parent then
 local c=b.AbsolutePosition+b.AbsoluteSize/2+GS:GetGuiInset()
@@ -190,7 +196,12 @@ end
 local function pressSlot(k)
 local x,y=slotPos(k)
 if k~="attack" then
-pressAt(x,y)
+pressAt(x,y,SKILL_HOLD,TOUCH_ID[k])
+local sb=slots[k].bound
+if sb and sb.Parent and firesignal and not slots[k].pos then
+pcall(function() firesignal(sb.MouseButton1Click) end)
+pcall(function() firesignal(sb.Activated) end)
+end
 return
 end
 pressAt(x,y,ATTACK_HOLD)
@@ -204,17 +215,31 @@ local tool=ch and ch:FindFirstChildOfClass("Tool")
 if tool then pcall(function() tool:Activate() end) end
 end
 
+-- ⚔️ ATAQUE (igual ao original)
+task.spawn(function()
+while gui.Parent do
+if master and slots.attack.on then
+pressSlot("attack")
+task.wait(0.05)
+end
+task.wait(CLICK_DELAY)
+end
+end)
+
+-- 🔥 HABILIDADES (cada uma no seu tempo, em paralelo ao ataque)
+local lastUse={}
 task.spawn(function()
 while gui.Parent do
 if master then
-for _,k in ipairs(order) do
-if slots[k].on then
+for _,k in ipairs({"skill3","skill2","skill1"}) do
+if slots[k].on and os.clock()-(lastUse[k] or -999)>=SKILL_CD[k] then
+lastUse[k]=os.clock()
 pressSlot(k)
 task.wait(0.05)
 end
 end
 end
-task.wait(CLICK_DELAY)
+task.wait(0.1)
 end
 end)
 
@@ -297,9 +322,41 @@ statusLabel.Text="✅ ataque: "..target.Name
 capReset()
 end)
 
+-- 🎯 CAPTURAR HABILIDADES (toque em cada botão do jogo)
+local capSeq={"skill1","skill2","skill3"}
+local capNames={skill1="HAB 2",skill2="HAB 3",skill3="ULTI 4"}
+local capIdx=0
+local capSkBtn
+capSkBtn=btn("🎯 CAPTURAR HABS",15,290,150,28,function()
+capIdx=1
+capSkBtn.Text="👆 TOQUE: "..capNames[capSeq[1]]
+capSkBtn.BackgroundColor3=ACC
+end)
+UIS.InputBegan:Connect(function(i)
+if capIdx==0 then return end
+local t=i.UserInputType
+if t~=Enum.UserInputType.Touch and t~=Enum.UserInputType.MouseButton1 then return end
+local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then return end
+end
+local k=capSeq[capIdx]
+slots[k].pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
+print("[SANTIX] "..k.." capturado em",slots[k].pos)
+capIdx=capIdx+1
+if capIdx>#capSeq then
+capIdx=0
+capSkBtn.Text="🎯 CAPTURAR HABS"
+capSkBtn.BackgroundColor3=OFF
+statusLabel.Text="✅ habilidades capturadas"
+else
+capSkBtn.Text="👆 TOQUE: "..capNames[capSeq[capIdx]]
+end
+end)
+
 -- 🤖 AUTO FARM
 local target,enemies,farm,lastPos=nil,0,false,nil
-local prevMaster,prevAttack=false,false
+local prevMaster,prevSlots=false,{}
 
 local function scan(containers)
 local root=getRoot()
@@ -350,14 +407,18 @@ farmBtn.BackgroundColor3=farm and ON or OFF
 if farm then
 hold=false
 prevMaster=master
-prevAttack=slots.attack.on
-setSlot("attack",true)
+for _,k in ipairs(order) do
+prevSlots[k]=slots[k].on
+setSlot(k,true)
+end
 setMaster(true)
 else
 target=nil
 targetLabel.Text="🎯 ALVO: NENHUM"
 statusLabel.Text="💤 farm desligado"
-setSlot("attack",prevAttack)
+for _,k in ipairs(order) do
+setSlot(k,prevSlots[k] or false)
+end
 setMaster(prevMaster)
 local r=getRoot()
 if r and lastPos then
@@ -437,7 +498,7 @@ mini=not mini
 content.Visible=not mini
 wallpaper.Visible=hasWp and not mini
 panel.Size=mini and MINI or FULL
-title.Text="👑 EQP CAØS SANTIX v6.3 "..(mini and "[+]" or "[-]")
+title.Text="👑 EQP CAØS SANTIX v6.4 "..(mini and "[+]" or "[-]")
 end)
 
 local drag,ds,sp=false,nil,nil
@@ -463,5 +524,5 @@ drag=false
 end
 end)
 
-print("[SANTIX] v6.3 carregado")
+print("[SANTIX] v6.4 carregado")
 -- FIM
