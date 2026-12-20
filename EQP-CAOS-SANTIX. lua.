@@ -44,7 +44,9 @@ local FARM_HEIGHT,FARM_DISTANCE=-10,0
 local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
 local FARM_FROM_GROUND=true -- true: o -10 conta a partir do chão (NPC grande não te levanta)
 local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
-local SURFACE_DELAY=5 -- segundos de espera depois que o último NPC morre
+local SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
+local SEARCH_MAX=12 -- passos andando em espiral pra carregar NPC distante (1 passo a cada 0.5s)
+local SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
 local PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
 local PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
 local PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
@@ -66,7 +68,7 @@ local ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
 local OFF=Color3.fromRGB(22,11,46)
 local ON=Color3.fromRGB(125,55,225)
 local ACC=Color3.fromRGB(165,90,255)
-local TITLE_TEXT="𝐄𝐐𝐏 𝐂𝐀Ø𝐒 𝐒𝐀𝐍𝐓𝐈𝐗" -- se aparecer quadradinhos, troque por: EQP CAØS SANTIX
+local TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
 
 -- 🖼️ INTERFACE
 local gui=Instance.new("ScreenGui")
@@ -250,9 +252,9 @@ end)
 local order={"attack","skill1","skill2","skill3"}
 local slots={
 attack={label="🖱️\nAUTO CLIQUE",x=0,y=42},
-skill1={label="🌀\nHABILIDADE 2",x=96,y=42},
-skill2={label="⚡\nHABILIDADE 3",x=192,y=42},
-skill3={label="💥\nHABILIDADE 4",x=288,y=42}}
+skill1={label="🌀\nHABILIDADE 2",x=92,y=42},
+skill2={label="⚡\nHABILIDADE 3",x=0,y=100},
+skill3={label="💥\nHABILIDADE 4",x=92,y=100}}
 
 local function setSlot(k,v)
 slots[k].on=v
@@ -429,7 +431,7 @@ end
 return found
 end
 
-btn("🔍 AJUSTAR BOTÕES",0,108,175,30,function()
+btn("🔍 AJUSTAR BOTÕES",RX,0,175,32,function()
 statusLabel.Text="🔍 ajustei "..bindButtons().."/4 botões"
 end)
 
@@ -440,7 +442,7 @@ capturing=false
 capBtn.Text="🎯 CAPTURAR ⚔️"
 capBtn.BackgroundColor3=OFF
 end
-capBtn=btn("🎯 CAPTURAR ⚔️",RX,108,175,30,function()
+capBtn=btn("🎯 CAPTURAR ⚔️",RX,40,175,32,function()
 if capturing then
 capReset()
 return
@@ -473,7 +475,7 @@ local capSeq={"skill1","skill2","skill3"}
 local capNames={skill1="HABILIDADE 2",skill2="HABILIDADE 3",skill3="HABILIDADE 4"}
 local capIdx=0
 local capSkBtn
-capSkBtn=btn("🎯 CAPTURAR HABS",0,146,175,30,function()
+capSkBtn=btn("🎯 CAPTURAR HABS",RX,80,175,32,function()
 capIdx=1
 capSkBtn.Text="👆 TOQUE: "..capNames[capSeq[1]]
 capSkBtn.BackgroundColor3=ACC
@@ -503,7 +505,7 @@ end)
 -- 🎯 CAPTURAR SÓ A ULTI (um toque no punho)
 local capUlt=false
 local capUltBtn
-capUltBtn=btn("🎯 CAPTURAR ULTI",RX,146,175,30,function()
+capUltBtn=btn("🎯 CAPTURAR ULTI",RX,120,175,32,function()
 capUlt=true
 capUltBtn.Text="👆 TOQUE NO PUNHO"
 capUltBtn.BackgroundColor3=ACC
@@ -530,6 +532,7 @@ local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
 local holdPos=nil
 local groundTarget,lastGT=nil,0
+local searchSteps,searchCenter,portalTried=0,nil,false
 
 -- 🏔️ chão de verdade: ignora efeitos de habilidade, partes sem colisão e qualquer modelo com Humanoid
 local function isSolid(p)
@@ -670,6 +673,7 @@ local function usePortal(c)
 local r=getRoot()
 if not r then return end
 hold=false
+holdPos=nil
 r.CFrame=c.part.CFrame+Vector3.new(0,3,0)
 r.AssemblyLinearVelocity=Vector3.zero
 task.wait(0.3)
@@ -734,6 +738,10 @@ farmBtn.Text=farm and "🤖 AUTO FARM: ON" or "🤖 AUTO FARM: OFF"
 farmBtn.BackgroundColor3=farm and ON or OFF
 if farm then
 hold=false
+searchSteps=0
+searchCenter=nil
+portalTried=false
+idle=0
 prevMaster=master
 for _,k in ipairs(order) do
 prevSlots[k]=slots[k].on
@@ -991,6 +999,28 @@ end
 showBox(lines)
 end)
 
+-- 🧭 anda em espiral pra carregar NPC que ainda nao apareceu (streaming)
+local function searchStep()
+local r=getRoot()
+if not r then return end
+if not searchCenter then
+searchCenter=(holdPos and holdPos.Position) or r.Position
+end
+searchSteps=searchSteps+1
+local rot=r.CFrame-r.CFrame.Position
+if searchSteps>=SEARCH_MAX then
+holdPos=CFrame.new(searchCenter)*rot
+return
+end
+local a=searchSteps*2.4
+local rr=SEARCH_STEP*math.sqrt(searchSteps)
+local pos=Vector3.new(searchCenter.X+math.cos(a)*rr,searchCenter.Y,searchCenter.Z+math.sin(a)*rr)
+holdPos=CFrame.new(pos)*rot
+task.spawn(function()
+pcall(function() player:RequestStreamAroundAsync(pos,0.4) end)
+end)
+end
+
 task.spawn(function()
 local last
 while gui.Parent do
@@ -1002,6 +1032,9 @@ end
 if target then
 idle=0
 surfaced=false
+searchSteps=0
+searchCenter=nil
+portalTried=false
 if target~=groundTarget then
 groundTarget=target
 groundY=nil
@@ -1009,11 +1042,16 @@ lastGT=0
 end
 else
 idle=idle+1
+if not portalState and searchSteps<SEARCH_MAX and idle>=2 then
+searchStep()
 end
-if SURFACE_ON_IDLE and not target and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
+end
+local searchDone=searchSteps>=SEARCH_MAX
+if SURFACE_ON_IDLE and not target and searchDone and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
 surfaced=true
 holdPos=nil
 if autoPortal then
+portalTried=true
 portalState="search"
 portalT=os.clock()
 end
@@ -1026,6 +1064,11 @@ r.AssemblyLinearVelocity=Vector3.zero
 r.AssemblyAngularVelocity=Vector3.zero
 statusLabel.Text="⬆️ voltei pra superfície"
 end
+end
+if autoPortal and not target and not portalState and not portalTried and searchDone and idle*0.5>=SURFACE_DELAY then
+portalTried=true
+portalState="search"
+portalT=os.clock()
 end
 if portalState then
 if target or not autoPortal then
@@ -1059,30 +1102,22 @@ clickGui(ob)
 portalT=os.clock()
 end
 if os.clock()-portalT>=PORTAL_WAIT then
-portalState="scout"
-scoutSteps=0
 local r=getRoot()
-holdPos=r and r.CFrame or nil
-end
-elseif portalState=="scout" then
-local r=getRoot()
-if r and holdPos then
-local look=r.CFrame.LookVector
-local flat=Vector3.new(look.X,0,look.Z)
-if flat.Magnitude>0.01 then flat=flat.Unit end
-holdPos=holdPos+flat*SCOUT_STEP
-scoutSteps=scoutSteps+1
-if scoutSteps>=SCOUT_MAX then
-holdPos=nil
-if autoPortal then
+local pc=portalCand
+local entrou=(not pc) or (not pc.part.Parent) or (r~=nil and (r.Position-pc.part.Position).Magnitude>40)
+if entrou then
+portalState=nil
+failedPortals={}
+lastPos=nil
+surfaced=true
+portalTried=false
+idle=0
+searchSteps=0
+searchCenter=nil
+else
 portalState="search"
 portalT=os.clock()
-else
-portalState=nil
 end
-end
-else
-portalState=nil
 end
 end
 end
@@ -1098,7 +1133,7 @@ targetLabel.Text="🎯 "..target.Name
 statusLabel.Text="👹 "..enemies.." inimigos • 📏 "..dist.." studs"
 else
 targetLabel.Text="🔎 PROCURANDO..."
-statusLabel.Text=portalState and portalMsg[portalState] or "👹 0 inimigos achados"
+statusLabel.Text=portalState and portalMsg[portalState] or ((searchSteps>0 and searchSteps<SEARCH_MAX) and "🧭 andando pra achar NPC" or "👹 0 inimigos achados")
 end
 end
 task.wait(0.5)
