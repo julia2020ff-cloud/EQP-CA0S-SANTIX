@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v6.5 DEBUG (mostra erro na tela)
+-- 🔧 EQP CAØS SANTIX v6.6 DEBUG (mostra erro na tela)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -27,7 +27,7 @@ if secs then task.delay(secs,function() g:Destroy() end) end
 end
 dbg("SANTIX: iniciando...",Color3.fromRGB(255,255,0),3)
 local ok,err=pcall(function()
--- 👑 EQP CAØS SANTIX v6.5 (compacto)
+-- 👑 EQP CAØS SANTIX v6.6 (compacto)
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
 local RS=game:GetService("RunService")
@@ -40,7 +40,7 @@ if old then old:Destroy() end
 -- ⚙️ CONFIG
 local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
 local WALLPAPER_TRANSPARENCY=0.5
-local FARM_HEIGHT,FARM_DISTANCE=-10,0
+local FARM_HEIGHT,FARM_DISTANCE=-17,0
 local CLICK_DELAY,ATTACK_HOLD=0.2,0.1
 local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
 local SLOT_POS={
@@ -81,7 +81,7 @@ new("UIStroke",{Color=ACC,Thickness=1.5},panel)
 local hasWp=WALLPAPER_ID~="rbxassetid://0"
 local wallpaper=new("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image=WALLPAPER_ID,ImageTransparency=WALLPAPER_TRANSPARENCY,ScaleType=Enum.ScaleType.Crop,ZIndex=0,Visible=hasWp},panel)
 round(wallpaper,12)
-local title=new("TextButton",{Size=UDim2.new(1,0,0,38),Text="👑 EQP CAØS SANTIX v6.5 [-]",Font=Enum.Font.GothamBold,TextSize=15,TextColor3=Color3.new(1,1,1),BackgroundTransparency=1},panel)
+local title=new("TextButton",{Size=UDim2.new(1,0,0,38),Text="👑 EQP CAØS SANTIX v6.6 [-]",Font=Enum.Font.GothamBold,TextSize=15,TextColor3=Color3.new(1,1,1),BackgroundTransparency=1},panel)
 local content=new("Frame",{Position=UDim2.fromOffset(0,38),Size=UDim2.new(1,0,1,-38),BackgroundTransparency=1},panel)
 
 local function btn(text,x,y,w,h,cb)
@@ -106,6 +106,7 @@ local function npcRootOf(n)
 return n and (n:FindFirstChild("HumanoidRootPart") or n.PrimaryPart)
 end
 local targetLabel,statusLabel
+local bindButtons
 
 -- 📏 COLUNA DA DIREITA
 local RX=175
@@ -172,6 +173,7 @@ local function setMaster(v)
 master=v
 masterBtn.Text=v and "▶️ INICIAR: ON" or "▶️ INICIAR: OFF"
 masterBtn.BackgroundColor3=v and ON or OFF
+if v and bindButtons then pcall(bindButtons) end
 end
 masterBtn=btn("▶️ INICIAR: OFF",15,8,150,30,function()
 setMaster(not master)
@@ -288,7 +290,7 @@ end
 return true
 end
 
-local function bindButtons()
+function bindButtons()
 local sc=workspace.CurrentCamera.ViewportSize
 local inset=GS:GetGuiInset()
 local touch=player.PlayerGui:FindFirstChild("TouchGui")
@@ -393,6 +395,7 @@ end)
 -- 🤖 AUTO FARM
 local target,enemies,farm,lastPos=nil,0,false,nil
 local prevMaster,prevSlots=false,{}
+local lastModel,idle,surfaced=nil,0,false
 
 local function scan(containers)
 local root=getRoot()
@@ -476,6 +479,30 @@ local hum=target and target:FindFirstChildOfClass("Humanoid")
 if not target or not target.Parent or not hum or hum.Health<=0 or not npcRootOf(target) then
 target,enemies=findTarget()
 end
+if target then
+idle=0
+surfaced=false
+else
+idle=idle+1
+end
+if not target and idle>=2 and not surfaced and lastPos then
+surfaced=true
+local r=getRoot()
+if r then
+local rp=RaycastParams.new()
+rp.FilterType=Enum.RaycastFilterType.Exclude
+local ex={}
+if player.Character then table.insert(ex,player.Character) end
+if lastModel then table.insert(ex,lastModel) end
+rp.FilterDescendantsInstances=ex
+local res=workspace:Raycast(lastPos+Vector3.new(0,5,0),Vector3.new(0,-300,0),rp)
+local y=res and (res.Position.Y+4) or (lastPos.Y+6)
+r.CFrame=CFrame.new(lastPos.X,y,lastPos.Z)
+r.AssemblyLinearVelocity=Vector3.zero
+r.AssemblyAngularVelocity=Vector3.zero
+statusLabel.Text="⬆️ voltei pra superfície"
+end
+end
 if target~=last then
 last=target
 if target then print("[SANTIX] alvo:",target:GetFullName()) end
@@ -502,6 +529,7 @@ local nr=npcRootOf(target)
 if not root or not nr then return end
 local np=nr.Position
 lastPos=np
+lastModel=target
 local look=nr.CFrame.LookVector
 local flat=Vector3.new(look.X,0,look.Z)
 if flat.Magnitude>0.01 then flat=flat.Unit else flat=Vector3.zero end
@@ -519,7 +547,7 @@ root.AssemblyAngularVelocity=Vector3.zero
 end)
 
 RS.Stepped:Connect(function()
-if not farm then return end
+if not farm or not target then return end
 local ch=player.Character
 if not ch then return end
 for _,p in ipairs(ch:GetDescendants()) do
@@ -534,7 +562,7 @@ mini=not mini
 content.Visible=not mini
 wallpaper.Visible=hasWp and not mini
 panel.Size=mini and MINI or FULL
-title.Text="👑 EQP CAØS SANTIX v6.5 "..(mini and "[+]" or "[-]")
+title.Text="👑 EQP CAØS SANTIX v6.6 "..(mini and "[+]" or "[-]")
 end)
 
 local drag,ds,sp=false,nil,nil
@@ -560,7 +588,7 @@ drag=false
 end
 end)
 
-print("[SANTIX] v6.5 carregado")
+print("[SANTIX] v6.6 carregado")
 -- FIM
 
 end)
