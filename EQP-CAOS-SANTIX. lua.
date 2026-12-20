@@ -106,7 +106,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.3</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.4</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -299,6 +299,10 @@ return o.AbsolutePosition+o.AbsoluteSize/2+ins
 end
 local function slotPos(k,noAt)
 if slots[k].pos then return slots[k].pos.X,slots[k].pos.Y end
+if k=="attack" then
+local sc0=workspace.CurrentCamera.ViewportSize
+return SLOT_POS.attack.X*sc0.X,SLOT_POS.attack.Y*sc0.Y
+end
 local a=(not noAt) and slots[k].at
 if a and a.Parent then
 local c=centerOf(a)
@@ -314,7 +318,7 @@ return SLOT_POS[k].X*sc.X,SLOT_POS[k].Y*sc.Y
 end
 
 -- ⚔️ AUTO CLIQUE v2 (refeito): acha o botão de ataque pela própria tela, desvia dos botões do script e tem 4 métodos
-local SX={mode=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
+local SX={mode=1,hold=0.1,wait=0.5,sp=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
 do
 local seq=2
 local held=nil
@@ -469,7 +473,7 @@ end
 return
 end
 do
-pressAt(x,y,SKILL_HOLD)
+pressAt(x,y,(k=="attack") and SX.hold or SKILL_HOLD)
 local sb=slots[k].bound
 if sb and sb.Parent and firesignal and not slots[k].pos then
 pcall(function() firesignal(sb.MouseButton1Click) end)
@@ -507,7 +511,7 @@ end)
 task.spawn(function()
 while gui.Parent do
 if master and not forgeActive then
-for _,k in ipairs({"skill3","skill2","skill1","attack"}) do
+for _,k in ipairs({"skill3","skill2","skill1"}) do
 if slots[k].on then
 locked(k)
 task.wait(0.05)
@@ -515,6 +519,16 @@ end
 end
 end
 task.wait(SKILL_TICK)
+end
+end)
+
+-- ⚔️ ESPADA: sai pelo mesmo caminho das habilidades (mesmo toque), só que mais rápida: NORMAL / RÁPIDO / EXTREMO
+task.spawn(function()
+while gui.Parent do
+if master and slots.attack.on and not forgeActive then
+locked("attack")
+end
+task.wait(SX.wait)
 end
 end)
 
@@ -1469,6 +1483,19 @@ statusLabel.Text=s
 if showTap then showTap(x,y) end
 task.spawn(locked,"attack")
 end)
+local SPD={{"NORMAL",100,0.5,0.1},{"RÁPIDO",200,0.25,0.05},{"EXTREMO",400,0.12,0.03}}
+local spdBtn
+local function setSpeed(i)
+SX.sp=i
+local v=SPD[i]
+SX.wait=v[3]
+SX.hold=v[4]
+spdBtn.Text="⚡ ESPADA "..v[1].." "..v[2].."%"
+end
+spdBtn=btn("",RX,160,175,30,function()
+setSpeed(SX.sp%3+1)
+end)
+setSpeed(1)
 local cdBox=box("⏱️ Intervalo habilidades (s)",tostring(SKILL_TICK),0,196,175,30)
 cdBox.FocusLost:Connect(function()
 local v=tonumber(cdBox.Text)
@@ -1708,7 +1735,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.3 carregado")
+print("[SANTIX] v7.4 carregado")
 -- FIM
 
 end)
