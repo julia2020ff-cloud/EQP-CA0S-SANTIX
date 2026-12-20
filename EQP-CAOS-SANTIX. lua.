@@ -106,7 +106,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.0</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.2</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -126,7 +126,7 @@ local function selectTab(n)
 for k,tb in pairs(tabs) do
 local on=(k==n)
 tb.page.Visible=on
-tb.btn.BackgroundColor3=on and Color3.fromRGB(62,26,125) or OFF
+tb.btn.BackgroundColor3=on and OFF:Lerp(ACC,0.4) or OFF
 tb.bar.Visible=on
 tb.st.Thickness=on and 2 or 1.2
 end
@@ -135,11 +135,11 @@ local function addTab(name,text)
 local i=#tabOrder+1
 table.insert(tabOrder,name)
 local pg=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},pageHolder)
-local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*46),Size=UDim2.new(1,0,0,40),Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
+local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*41),Size=UDim2.new(1,0,0,36),Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
 new("UIPadding",{PaddingLeft=UDim.new(0,18)},b)
 round(b,20)
 local st=stroke(b,1.2)
-local bar=new("Frame",{Position=UDim2.fromOffset(-12,10),Size=UDim2.fromOffset(4,20),BackgroundColor3=ACC,BorderSizePixel=0,Visible=false},b)
+local bar=new("Frame",{Position=UDim2.fromOffset(-12,8),Size=UDim2.fromOffset(4,20),BackgroundColor3=ACC,BorderSizePixel=0,Visible=false},b)
 round(bar,2)
 tabs[name]={page=pg,btn=b,bar=bar,st=st}
 b.MouseButton1Click:Connect(function() selectTab(name) end)
@@ -151,6 +151,7 @@ pages.COMBATE=addTab("COMBATE","⚔️  COMBATE")
 pages.PORTAIS=addTab("PORTAIS","🌀  PORTAIS")
 pages.FORJA=addTab("FORJA","🔨  FORJA")
 pages.AJUSTES=addTab("AJUSTES","⚙️  AJUSTES")
+pages.VISUAL=addTab("VISUAL","🎨  VISUAL")
 selectTab("FARM")
 content=pages.FARM
 
@@ -256,7 +257,7 @@ end)
 
 local order={"attack","skill1","skill2","skill3"}
 local slots={
-attack={label="🖱️\nAUTO CLIQUE",x=0,y=42},
+attack={label="⚔️\nATAQUE",x=0,y=42},
 skill1={label="🌀\nHABILIDADE 2",x=92,y=42},
 skill2={label="⚡\nHABILIDADE 3",x=0,y=100},
 skill3={label="💥\nHABILIDADE 4",x=92,y=100}}
@@ -312,6 +313,144 @@ local sc=workspace.CurrentCamera.ViewportSize
 return SLOT_POS[k].X*sc.X,SLOT_POS[k].Y*sc.Y
 end
 
+-- ⚔️ AUTO CLIQUE v2 (refeito): acha o botão de ataque pela própria tela, desvia dos botões do script e tem 4 métodos
+local SX={mode=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
+do
+local seq=2
+local held=nil
+
+local function fakeIn(state,x,y)
+return {UserInputType=Enum.UserInputType.Touch,UserInputState=state,Position=Vector3.new(x,y,0),KeyCode=Enum.KeyCode.Unknown,Delta=Vector3.new(0,0,0)}
+end
+
+-- dispara um sinal do botão (firesignal ou getconnections, o que o executor tiver)
+local function sig(b,name,...)
+local ok,s=pcall(function() return b[name] end)
+if not ok or not s then return end
+local args=table.pack(...)
+if firesignal then
+pcall(function() firesignal(s,table.unpack(args,1,args.n)) end)
+elseif getconnections then
+pcall(function()
+for _,c in ipairs(getconnections(s)) do c:Fire(table.unpack(args,1,args.n)) end
+end)
+end
+end
+
+-- se um botão do script (AUTO ou bolinha) estiver em cima do ⚔️, ele sai do caminho
+local function dodge(o)
+for i,f in ipairs(SX.floats) do
+if f==o or o:IsDescendantOf(f) then
+f.Position=UDim2.new(0,14,0.45,i==1 and -56 or 0)
+return true
+end
+end
+return false
+end
+
+-- onde apertar: posição do ⚔️ + o botão do jogo que está de verdade ali + o que está cobrindo
+function SX.aim()
+local x,y=slotPos("attack")
+local objs={}
+pcall(function() objs=player.PlayerGui:GetGuiObjectsAtPosition(x,y-GS:GetGuiInset().Y) end)
+local tb,area,cov,seen=nil,math.huge,nil,false
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then
+if not seen and not cov then cov=o end
+else
+seen=true
+local b=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton")
+if b then
+local a=b.AbsoluteSize.X*b.AbsoluteSize.Y
+if a<area then tb,area=b,a end
+end
+end
+end
+return x,y,tb,cov
+end
+
+local function tap(x,y,hold)
+pcall(function()
+if UIS.TouchEnabled then
+seq=seq%5+3
+local id=seq
+VIM:SendTouchEvent(id,0,x,y)
+task.wait(hold)
+VIM:SendTouchEvent(id,2,x,y)
+else
+VIM:SendMouseButtonEvent(x,y,0,true,game,0)
+task.wait(hold)
+VIM:SendMouseButtonEvent(x,y,0,false,game,0)
+end
+end)
+end
+
+function SX.attackOnce()
+local x,y,tb,cov=SX.aim()
+if cov then dodge(cov) end
+local m=SX.mode
+if m==1 or m==3 then
+local b=tb or slots.attack.bound
+if b and b.Parent then
+local gy=y-GS:GetGuiInset().Y
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+end
+if m~=3 then tap(x,y,ATTACK_HOLD) end
+local ch=player.Character
+local tool=ch and ch:FindFirstChildOfClass("Tool")
+if tool then pcall(function() tool:Activate() end) end
+end
+
+-- método SEGURAR: mantém o dedo apertado no ⚔️ (jogos que atacam enquanto segura)
+function SX.holdStop()
+local h=held
+if not h then return end
+held=nil
+pcall(function()
+if h.touch then
+VIM:SendTouchEvent(2,2,h.x,h.y)
+else
+VIM:SendMouseButtonEvent(h.x,h.y,0,false,game,0)
+end
+end)
+end
+
+function SX.holdTick()
+local x,y,tb,cov=SX.aim()
+if cov then dodge(cov) end
+if held and (math.abs(held.x-x)>3 or math.abs(held.y-y)>3) then SX.holdStop() end
+pcall(function()
+if UIS.TouchEnabled then
+if not held then
+held={x=x,y=y,touch=true}
+VIM:SendTouchEvent(2,0,x,y)
+else
+VIM:SendTouchEvent(2,1,x,y)
+end
+elseif not held then
+held={x=x,y=y}
+VIM:SendMouseButtonEvent(x,y,0,true,game,0)
+end
+end)
+acCount=acCount+1
+if showTap then showTap(x,y) end
+end
+
+-- relatório pro botão TESTAR
+function SX.report()
+local x,y,tb,cov=SX.aim()
+local s=string.format("⚔️ (%d,%d) • botão: %s • por cima: %s • %s",x,y,tb and tb.Name or "nenhum",cov and "SCRIPT" or "livre",SX.names[SX.mode])
+print("[SANTIX] "..s)
+return s,x,y
+end
+end
+
 local findUltBtn
 local function pressSlot(k)
 local x,y=slotPos(k)
@@ -329,7 +468,7 @@ end
 end
 return
 end
-if k~="attack" then
+do
 pressAt(x,y,SKILL_HOLD)
 local sb=slots[k].bound
 if sb and sb.Parent and firesignal and not slots[k].pos then
@@ -338,15 +477,6 @@ pcall(function() firesignal(sb.Activated) end)
 end
 return
 end
-pressAt(x,y,ATTACK_HOLD,2)
-local b=slots.attack.bound
-if b and b.Parent and firesignal and not slots.attack.pos then
-pcall(function() firesignal(b.MouseButton1Click) end)
-pcall(function() firesignal(b.Activated) end)
-end
-local ch=player.Character
-local tool=ch and ch:FindFirstChildOfClass("Tool")
-if tool then pcall(function() tool:Activate() end) end
 end
 
 -- 🔒 um toque de cada vez (ataque e habilidades nunca se atropelam)
@@ -367,21 +497,17 @@ if bindAttack and not slots.attack.pos and not (slots.attack.at and slots.attack
 lastAB=os.clock()
 pcall(bindAttack)
 end
-if UIS.TouchEnabled then
-pcall(pressSlot,"attack")
-else
-locked("attack")
-end
 end
 task.wait(CLICK_DELAY)
 end
+SX.holdStop()
 end)
 
 -- 🔥 HABILIDADES (todas juntas, na mesma hora)
 task.spawn(function()
 while gui.Parent do
 if master and not forgeActive then
-for _,k in ipairs({"skill3","skill2","skill1"}) do
+for _,k in ipairs({"skill3","skill2","skill1","attack"}) do
 if slots[k].on then
 locked(k)
 task.wait(0.05)
@@ -1261,6 +1387,7 @@ local b=new("TextButton",{Size=UDim2.fromOffset(size,size),Position=pos,Text=txt
 round(b,size/2)
 local st=stroke(b,2)
 st.Transparency=0.1
+table.insert(SX.floats,b)
 local down,moved,ds,sp,id=false,false,nil,nil,nil
 b.InputBegan:Connect(function(i)
 local t=i.UserInputType
@@ -1297,9 +1424,9 @@ end
 local bubble=makeFloat("👺",46,UDim2.new(1,-62,0.3,0),function()
 holder.Visible=not holder.Visible
 end)
-bubble.BackgroundColor3=Color3.fromRGB(135,65,225)
+bubble.BackgroundColor3=ON
 
-local acBtn,acSt=makeFloat("🖱️\nAUTO",50,UDim2.new(1,-64,0.3,56),function()
+local acBtn,acSt=makeFloat("🖱️\nAUTO",50,UDim2.new(0,14,0.45,0),function()
 setSlot("attack",not slots.attack.on)
 end)
 refreshAC=function()
@@ -1335,6 +1462,18 @@ mkBtn.Text=showMarks and "👁️ VER TOQUES: ON" or "👁️ VER TOQUES: OFF"
 mkBtn.BackgroundColor3=showMarks and ACC or OFF
 end)
 mkBtn.BackgroundColor3=ACC
+btn("🔬 TESTAR ⚔️ (1 toque)",RX,196,175,30,function()
+local s,x,y=SX.report()
+statusLabel.Text=s
+if showTap then showTap(x,y) end
+task.spawn(locked,"attack")
+end)
+local cdBox=box("⏱️ Intervalo habilidades (s)",tostring(SKILL_TICK),0,196,175,30)
+cdBox.FocusLost:Connect(function()
+local v=tonumber(cdBox.Text)
+if v then SKILL_TICK=math.clamp(v,0.1,5) end
+cdBox.Text=tostring(SKILL_TICK)
+end)
 content=keep
 
 task.spawn(function()
@@ -1381,7 +1520,194 @@ drag=false
 end
 end)
 
-print("[SANTIX] v7.0 carregado")
+-- 🎨 TEMA: cores + transparência (salva em arquivo se o executor deixar)
+do
+local function init()
+local HS=game:GetService("HttpService")
+local FILE="santix_tema.json"
+local PRESETS={
+{"Roxo",Color3.fromRGB(165,90,255)},
+{"Vermelho",Color3.fromRGB(255,70,90)},
+{"Laranja",Color3.fromRGB(255,140,50)},
+{"Dourado",Color3.fromRGB(255,200,60)},
+{"Verde",Color3.fromRGB(60,225,125)},
+{"Ciano",Color3.fromRGB(45,215,235)},
+{"Azul",Color3.fromRGB(75,150,255)},
+{"Rosa",Color3.fromRGB(255,100,190)}}
+local DEFAULT=PRESETS[1][2]
+local accent=DEFAULT
+local tr=0
+
+local function save()
+pcall(function()
+if writefile then
+writefile(FILE,HS:JSONEncode({r=accent.R,g=accent.G,b=accent.B,t=tr}))
+end
+end)
+end
+pcall(function()
+if isfile and readfile and isfile(FILE) then
+local d=HS:JSONDecode(readfile(FILE))
+if d and d.r and d.g and d.b then accent=Color3.new(d.r,d.g,d.b) end
+if d and d.t then tr=math.clamp(d.t,0,0.85) end
+end
+end)
+
+local function derive(c)
+local h,s,v=c:ToHSV()
+local function hsv(ss,vv) return Color3.fromHSV(h,math.clamp(ss,0,1),math.clamp(vv,0,1)) end
+local so=s*1.17
+return {acc=c,on=hsv(so,math.max(v*0.88,0.5)),off=hsv(so,0.18),bg=hsv(so,0.14),p1=hsv(so,0.27),p2=hsv(so,0.095)}
+end
+
+local function applyColors(c)
+local n=derive(c)
+local list={{ACC,n.acc},{ON,n.on},{OFF,n.off}}
+for _,o in ipairs(gui:GetDescendants()) do
+if not o:GetAttribute("nt") then
+if o:IsA("GuiObject") then
+local v=o.BackgroundColor3
+for _,p in ipairs(list) do
+if v==p[1] then
+o.BackgroundColor3=p[2]
+break
+end
+end
+elseif o:IsA("UIStroke") then
+local v=o.Color
+for _,p in ipairs(list) do
+if v==p[1] then
+o.Color=p[2]
+break
+end
+end
+end
+end
+end
+ACC,ON,OFF=n.acc,n.on,n.off
+panel.BackgroundColor3=n.bg
+local g=panel:FindFirstChildOfClass("UIGradient")
+if g then g.Color=ColorSequence.new(n.p1,n.p2) end
+for k,tb in pairs(tabs) do
+if tb.page.Visible then
+selectTab(k)
+break
+end
+end
+end
+
+local base={}
+local function glass()
+if next(base)==nil then
+for _,o in ipairs(panel:GetDescendants()) do
+if (o:IsA("TextButton") or o:IsA("TextBox")) and not o:GetAttribute("nt") and o.BackgroundTransparency<0.99 then
+base[o]=o.BackgroundTransparency
+end
+end
+base[foot]=foot.BackgroundTransparency
+end
+for o,b in pairs(base) do
+if o.Parent then o.BackgroundTransparency=b+(1-b)*tr*0.9 end
+end
+panel.BackgroundTransparency=0.03+0.97*tr
+end
+
+local keep=content
+content=pages.VISUAL
+label("🎨 COR DO PAINEL",0,0,370,22,Color3.fromRGB(240,228,255),14)
+local nameLbl=label("",200,0,170,22,Color3.fromRGB(190,175,230),12)
+nameLbl.TextXAlignment=Enum.TextXAlignment.Right
+nameLbl.Text="Roxo"
+for i,p in ipairs(PRESETS) do
+local b=new("TextButton",{Position=UDim2.fromOffset((i-1)*44,28),Size=UDim2.fromOffset(36,36),Text="",AutoButtonColor=true,BackgroundColor3=p[2]},content)
+b:SetAttribute("nt",true)
+round(b,18)
+stroke(b,2)
+b.MouseButton1Click:Connect(function()
+accent=p[2]
+applyColors(accent)
+nameLbl.Text=p[1]
+save()
+end)
+end
+
+local trLbl=label("",0,76,370,22,Color3.fromRGB(240,228,255),14)
+local track=new("Frame",{Position=UDim2.fromOffset(8,114),Size=UDim2.fromOffset(330,12),BackgroundColor3=OFF,BorderSizePixel=0,Active=true},content)
+round(track,6)
+local fill=new("Frame",{Size=UDim2.fromScale(0,1),BackgroundColor3=ACC,BorderSizePixel=0},track)
+round(fill,6)
+local knob=new("Frame",{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0,0.5),Size=UDim2.fromOffset(24,24),BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0,ZIndex=3},track)
+knob:SetAttribute("nt",true)
+round(knob,12)
+local function setSlider()
+local rel=tr/0.85
+fill.Size=UDim2.fromScale(rel,1)
+knob.Position=UDim2.fromScale(rel,0.5)
+trLbl.Text="🫧 TRANSPARÊNCIA: "..math.floor(tr/0.85*100+0.5).."%"
+end
+local dragging,dragIn=false,nil
+local function fromX(px)
+local rel=math.clamp((px-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1)
+tr=rel*0.85
+setSlider()
+glass()
+end
+track.InputBegan:Connect(function(i)
+local t=i.UserInputType
+if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+dragging,dragIn=true,i
+fromX(i.Position.X)
+end
+end)
+UIS.InputChanged:Connect(function(i)
+if not dragging then return end
+if i.UserInputType==Enum.UserInputType.MouseMovement or (i.UserInputType==Enum.UserInputType.Touch and i==dragIn) then
+fromX(i.Position.X)
+end
+end)
+UIS.InputEnded:Connect(function(i)
+if dragging and (i==dragIn or i.UserInputType==Enum.UserInputType.MouseButton1) then
+dragging=false
+save()
+end
+end)
+
+local hexBox=box("#HEX (ex: FF3366)","",0,146,175,30)
+local function parseHex(s)
+s=tostring(s):gsub("[#%s]","")
+if #s~=6 or not s:match("^%x+$") then return nil end
+return Color3.fromRGB(tonumber(s:sub(1,2),16),tonumber(s:sub(3,4),16),tonumber(s:sub(5,6),16))
+end
+btn("🎨 APLICAR COR HEX",185,146,175,30,function()
+local c=parseHex(hexBox.Text)
+if not c then
+statusLabel.Text="⚠️ HEX inválido (use 6 letras/números, ex: FF3366)"
+return
+end
+accent=c
+applyColors(accent)
+nameLbl.Text="#"..string.upper((hexBox.Text:gsub("[#%s]","")))
+save()
+end)
+btn("↩️ RESTAURAR PADRÃO",0,186,175,30,function()
+accent=DEFAULT
+tr=0
+applyColors(accent)
+setSlider()
+glass()
+nameLbl.Text="Roxo"
+save()
+end)
+content=keep
+
+setSlider()
+if accent~=ACC then applyColors(accent) end
+glass()
+end
+init()
+end
+
+print("[SANTIX] v7.2 carregado")
 -- FIM
 
 end)
