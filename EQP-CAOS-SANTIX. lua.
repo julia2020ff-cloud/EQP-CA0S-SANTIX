@@ -78,7 +78,7 @@ gui.Name="EQPCAOSSANTIX"
 gui.ResetOnSpawn=false
 gui.DisplayOrder=100
 gui.Parent=player:WaitForChild("PlayerGui")
-local FULL=UDim2.fromOffset(540,340)
+local FULL=UDim2.fromOffset(540,372)
 local MINI=UDim2.fromOffset(540,40)
 
 local function new(class,props,parent)
@@ -94,8 +94,8 @@ local function stroke(o,th)
 return new("UIStroke",{Color=ACC,Thickness=th or 1.2,Transparency=0.4,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o)
 end
 
-local PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/340,0.6,0.9) -- tamanho do painel (menor em celular)
-local holder=new("Frame",{Name="Holder",Size=UDim2.fromOffset(540*PS,340*PS),AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0.04,0),BackgroundTransparency=1,Visible=false},gui)
+local PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/372,0.6,0.9) -- tamanho do painel (menor em celular)
+local holder=new("Frame",{Name="Holder",Size=UDim2.fromOffset(540*PS,372*PS),AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0.04,0),BackgroundTransparency=1,Visible=false},gui)
 local panel=new("Frame",{Size=FULL,BackgroundColor3=Color3.fromRGB(16,8,36),BackgroundTransparency=0.03,ClipsDescendants=true},holder)
 new("UIScale",{Scale=PS},panel)
 new("UIGradient",{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(34,16,70),Color3.fromRGB(10,5,24))},panel)
@@ -116,7 +116,7 @@ new("Frame",{Position=UDim2.new(0,12,1,-1),Size=UDim2.new(1,-24,0,1),BackgroundC
 
 local body=new("Frame",{Position=UDim2.fromOffset(0,40),Size=UDim2.new(1,0,1,-40),BackgroundTransparency=1},panel)
 local side=new("Frame",{Position=UDim2.fromOffset(10,10),Size=UDim2.fromOffset(140,250),BackgroundTransparency=1},body)
-local pageHolder=new("Frame",{Position=UDim2.fromOffset(160,10),Size=UDim2.fromOffset(370,250),BackgroundTransparency=1},body)
+local pageHolder=new("Frame",{Position=UDim2.fromOffset(160,10),Size=UDim2.fromOffset(370,282),BackgroundTransparency=1},body)
 local foot=new("Frame",{Position=UDim2.new(0,10,1,-34),Size=UDim2.new(1,-20,0,26),BackgroundColor3=OFF,BackgroundTransparency=0.2},body)
 round(foot,13)
 stroke(foot,1)
@@ -371,6 +371,32 @@ end
 return x,y,tb,cov
 end
 
+-- botão do jogo que está embaixo de (x,y) (ignora os botões do script)
+function SX.btnUnder(x,y)
+local objs={}
+pcall(function() objs=player.PlayerGui:GetGuiObjectsAtPosition(x,y-GS:GetGuiInset().Y) end)
+local tb,area=nil,math.huge
+for _,o in ipairs(objs) do
+if not o:IsDescendantOf(gui) then
+local b=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton")
+if b then
+local a=b.AbsoluteSize.X*b.AbsoluteSize.Y
+if a<area then tb,area=b,a end
+end
+end
+end
+return tb
+end
+function SX.fire(b,x,y)
+local gy=y-GS:GetGuiInset().Y
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+
 local function tap(x,y,hold)
 pcall(function()
 if UIS.TouchEnabled then
@@ -483,22 +509,21 @@ if k=="attack" then
 acCount=acCount+1
 if showTap then showTap(x,y) end
 end
+if k~="attack" then
+-- bolinha colocada: acha o botão do jogo embaixo dela e toca no centro dele
+local under=slots[k].pos and SX.btnUnder(x,y)
+if under and under.Parent then
+local c=centerOf(under)
+if (c-Vector2.new(x,y)).Magnitude<120 then x,y=c.X,c.Y end
+end
 if k=="skill3" then
 pressAt(x,y,ULT_HOLD)
-local ub=(not slots[k].pos) and findUltBtn and findUltBtn()
-if ub and firesignal then
-for _,sig in ipairs({"Activated","MouseButton1Click","MouseButton1Down","MouseButton1Up"}) do
-pcall(function() firesignal(ub[sig]) end)
-end
-end
-return
-end
-if k~="attack" then
+local ub=under or ((not slots[k].pos) and findUltBtn and findUltBtn())
+if ub and ub.Parent then SX.fire(ub,x,y) end
+else
 pressAt(x,y,SKILL_HOLD)
-local sb=slots[k].bound
-if sb and sb.Parent and firesignal and not slots[k].pos then
-pcall(function() firesignal(sb.MouseButton1Click) end)
-pcall(function() firesignal(sb.Activated) end)
+local sb=under or ((not slots[k].pos) and slots[k].bound)
+if sb and sb.Parent then SX.fire(sb,x,y) end
 end
 return
 end
@@ -1533,10 +1558,11 @@ statusLabel.Text=s
 if showTap then showTap(x,y) end
 task.spawn(SX.attackOnce)
 end)
+do
 local spdBtn
 local SPD_STEPS={{"normal",0},{"extremo",200},{"extremo",300},{"extremo",400},{"extremo",500}}
 local spdI=1
-spdBtn=btn("⚡ NORMAL",0,230,175,24,function()
+spdBtn=btn("⚡ NORMAL",0,228,140,26,function()
 spdI=spdI%#SPD_STEPS+1
 SPEED_MODE=SPD_STEPS[spdI][1]
 if SPD_STEPS[spdI][2]>0 then EXTREME_CPS=SPD_STEPS[spdI][2] end
@@ -1552,9 +1578,12 @@ spdBtn.TextSize=11
 
 -- 📍 BOLINHAS NUMERADAS: 1=⚔️ auto clique | 2,3,4=habilidades (mesma numeração do jogo)
 -- AJUSTAR: arraste cada bolinha em cima do botão do jogo. TRAVADAS: o toque passa direto pro jogo.
+-- A posição fica salva (arquivo SANTIX_bolinhas.json) e volta sozinha na próxima vez.
+local HttpS=game:GetService("HttpService")
+local DOTS_FILE="SANTIX_bolinhas.json"
 local dotKeys={{"attack",1},{"skill2",2},{"skill1",3},{"skill3",4}}
-local dots,dotsAdjust={},true
-local dotBtn
+local dots,dotsAdjust,dotsHidden={},true,false
+local dotBtn,hideBtn
 local function setDotsMode(adj)
 dotsAdjust=adj
 for _,d in pairs(dots) do
@@ -1563,9 +1592,31 @@ d.f.BackgroundTransparency=adj and 0.1 or 0.65
 d.lbl.TextTransparency=adj and 0 or 0.5
 end
 if dotBtn then
-dotBtn.Text=adj and "📍 BOLINHAS: AJUSTAR" or "📍 BOLINHAS: TRAVADAS"
+dotBtn.Text=adj and "📍 AJUSTAR" or "📍 TRAVADAS"
 dotBtn.BackgroundColor3=adj and ACC or OFF
 end
+end
+local function setDotsHidden(h)
+dotsHidden=h
+for _,d in pairs(dots) do d.f.Visible=not h end
+if hideBtn then
+hideBtn.Text=h and "👁️ MOSTRAR" or "👁️ OCULTAR"
+hideBtn.BackgroundColor3=h and ACC or OFF
+end
+end
+local function saveDots()
+pcall(function()
+local sc=workspace.CurrentCamera.ViewportSize
+local t={}
+for k in pairs(dots) do
+local p=slots[k].pos
+if p then t[k]={x=p.X/sc.X,y=p.Y/sc.Y} end
+end
+t._hide=dotsHidden
+local js=HttpS:JSONEncode(t)
+if writefile then writefile(DOTS_FILE,js) end
+if getgenv then getgenv().SANTIX_DOTS=js end
+end)
 end
 local dragging=0
 for _,e in ipairs(dotKeys) do
@@ -1611,14 +1662,47 @@ dragging=math.max(0,dragging-1)
 if moved then
 local c=centerOf(d)
 slots[k].pos=Vector2.new(c.X,c.Y)
+saveDots()
 end
 end)
 end
-dotBtn=btn("📍 BOLINHAS: AJUSTAR",RX,230,175,24,function()
+dotBtn=btn("📍 AJUSTAR",146,228,114,26,function()
 setDotsMode(not dotsAdjust)
 end)
 dotBtn.TextSize=11
+hideBtn=btn("👁️ OCULTAR",266,228,94,26,function()
+setDotsHidden(not dotsHidden)
+saveDots()
+end)
+hideBtn.TextSize=11
 setDotsMode(true)
+setDotsHidden(false)
+-- carrega a posição salva (se existir)
+do
+local js
+pcall(function()
+if isfile and readfile and isfile(DOTS_FILE) then js=readfile(DOTS_FILE) end
+if not js and getgenv then js=getgenv().SANTIX_DOTS end
+end)
+if js then
+local ok,t=pcall(function() return HttpS:JSONDecode(js) end)
+if ok and type(t)=="table" then
+local sc=workspace.CurrentCamera.ViewportSize
+local ins=GS:GetGuiInset()
+local got=false
+for k,d in pairs(dots) do
+local v=t[k]
+if type(v)=="table" and v.x and v.y then
+slots[k].pos=Vector2.new(v.x*sc.X,v.y*sc.Y)
+d.f.Position=UDim2.fromOffset(slots[k].pos.X-ins.X,slots[k].pos.Y-ins.Y)
+got=true
+end
+end
+if got then setDotsMode(false) end
+if t._hide then setDotsHidden(true) end
+end
+end
+end
 -- se a posição for capturada pelos botões CAPTURAR, a bolinha acompanha
 task.spawn(function()
 while gui.Parent do
@@ -1632,6 +1716,20 @@ end
 end
 end
 end)
+
+-- ⏱️ intervalo das habilidades 2/3/4 (cada toque deixa mais rápido; depois do mais rápido volta pra 5s)
+local SK_STEPS={5,3,2,1,0.5,0.25}
+local skI=1
+local skBtn
+skBtn=btn("⏱️ HABILIDADES: a cada 5s",0,258,360,26,function()
+skI=skI%#SK_STEPS+1
+SKILL_TICK=SK_STEPS[skI]
+skBtn.Text="⏱️ HABILIDADES: a cada "..SKILL_TICK.."s"
+skBtn.BackgroundColor3=(skI>1) and ACC or OFF
+end)
+skBtn.TextSize=12
+
+end
 local cdBox=box("⏱️ Delay do clique (s)",tostring(CLICK_DELAY),0,196,175,30)
 cdBox.FocusLost:Connect(function()
 local v=tonumber(cdBox.Text)
