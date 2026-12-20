@@ -45,6 +45,7 @@ local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
 local FARM_FROM_GROUND=true -- true: o -10 conta a partir do chão (NPC grande não te levanta)
 local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
 local SURFACE_DELAY=5 -- segundos de espera depois que o último NPC morre
+local SURFACE_QUICK=1 -- segundos sem NPC até subir pra superfície (debaixo da terra a tela fica escura)
 local SEARCH_MAX=12 -- passos andando em espiral pra carregar NPC distante (1 passo a cada 0.5s)
 local SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
 local PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
@@ -106,7 +107,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.5</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.6</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -308,8 +309,52 @@ local sg=o:FindFirstAncestorOfClass("ScreenGui")
 local ins=(sg and sg.IgnoreGuiInset) and Vector2.zero or GS:GetGuiInset()
 return o.AbsolutePosition+o.AbsoluteSize/2+ins
 end
+-- 🎯 acha o botão REAL do jogo (⚔️ e punho) pela tela e usa o centro dele (a posição por % errava em alguns celulares)
+do
+local cache={}
+local function vis(o)
+while o and o~=player.PlayerGui do
+if o:IsA("GuiObject") and not o.Visible then return false end
+if o:IsA("ScreenGui") and not o.Enabled then return false end
+o=o.Parent
+end
+return true
+end
+slots.real=function(k)
+local c=cache[k]
+if c and c.b and c.b.Parent and c.b.AbsoluteSize.X>0 and vis(c.b) then return c.b end
+if c and os.clock()-c.t<3 then return nil end
+local sc=workspace.CurrentCamera.ViewportSize
+local inset=GS:GetGuiInset()
+local touch=player.PlayerGui:FindFirstChild("TouchGui")
+local want=SLOT_POS[k]
+local best,bd=nil,0.07
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and o.AbsoluteSize.X>=30 and o.AbsoluteSize.X<=250 and o.AbsoluteSize.Y>=30
+and not o:IsDescendantOf(gui) and not (touch and o:IsDescendantOf(touch))
+and o:FindFirstAncestorOfClass("ScreenGui") and vis(o) then
+local p=o.AbsolutePosition+o.AbsoluteSize/2+inset
+local d=(Vector2.new(p.X/sc.X,p.Y/sc.Y)-want).Magnitude
+if d<bd then
+best=o
+bd=d
+end
+end
+end
+cache[k]={b=best,t=os.clock()}
+if best then print("[SANTIX] botao real "..k.." =",best:GetFullName()) end
+return best
+end
+end
 local function slotPos(k,noAt)
 if slots[k].pos then return slots[k].pos.X,slots[k].pos.Y end
+if k=="skill3" or (k=="attack" and not noAt) then
+local rb=slots.real(k)
+if rb then
+local c=centerOf(rb)
+return c.X,c.Y
+end
+end
 if k=="attack" then
 local sc0=workspace.CurrentCamera.ViewportSize
 return SLOT_POS.attack.X*sc0.X,SLOT_POS.attack.Y*sc0.Y
@@ -436,6 +481,18 @@ sig(b,"MouseButton1Click")
 sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
 end
 
+-- aciona qualquer botão do jogo pelos sinais (punho e mãozinha do portal)
+function SX.sigBtn(b,x,y)
+if not (b and b.Parent) then return end
+local gy=y-GS:GetGuiInset().Y
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+
 -- método SEGURAR: mantém o dedo apertado no ⚔️ (jogos que atacam enquanto segura)
 function SX.holdStop()
 local h=held
@@ -496,12 +553,8 @@ if showTap then showTap(x,y) end
 end
 if k=="skill3" then
 pressAt(x,y,ULT_HOLD)
-local ub=(not slots[k].pos) and findUltBtn and findUltBtn()
-if ub and firesignal then
-for _,sig in ipairs({"Activated","MouseButton1Click","MouseButton1Down","MouseButton1Up"}) do
-pcall(function() firesignal(ub[sig]) end)
-end
-end
+local ub=(not slots[k].pos) and (slots.real("skill3") or (findUltBtn and findUltBtn()))
+if ub then SX.sigBtn(ub,x,y) end
 return
 end
 do
@@ -793,10 +846,15 @@ local portalState,portalT,scoutSteps=nil,0,0
 local portalCand,promptTries,lastOpen=nil,0,-99
 local failedPortals={}
 local portalMsg={search="🌀 procurando portal",wait="🌀 abrindo o portal",scout="🧭 avançando p/ achar NPC"}
-local function nameMatch(t)
+local function nameMatch(t,extra)
 t=string.lower(tostring(t or ""))
 for _,n in ipairs(PORTAL_NAMES) do
 if string.find(t,n,1,true) then return true end
+end
+if extra then
+for _,n in ipairs(extra) do
+if string.find(t,n,1,true) then return true end
+end
 end
 return false
 end
@@ -818,9 +876,21 @@ for _,o in ipairs(workspace:GetDescendants()) do
 local part,prompt,named
 if o:IsA("ProximityPrompt") then
 local pp=o.Parent
+if pp and pp:IsA("Attachment") then pp=pp.Parent end
 if pp and pp:IsA("BasePart") and o.Enabled then
+-- ignora botões de sair/voltar/loja (eles te mandavam pro spawn = tela preta)
+local txt=string.lower(tostring(o.ObjectText).." "..tostring(o.ActionText))
+local bad=false
+for _,w in ipairs({"sair","leave","exit","lobby","voltar","respawn","reviv","ressusc","loja","shop","comprar","buy","vender","sell"}) do
+if string.find(txt,w,1,true) then
+bad=true
+break
+end
+end
+if not bad then
 part,prompt=pp,o
-named=nameMatch(o.ObjectText) or nameMatch(o.ActionText) or ancMatch(pp)
+named=nameMatch(o.ObjectText,OPEN_WORDS) or nameMatch(o.ActionText,OPEN_WORDS) or ancMatch(pp)
+end
 end
 elseif o:IsA("BasePart") and ancMatch(o) then
 part=o
@@ -834,7 +904,7 @@ if prompt then tier=named and 1 or 2
 elseif part:FindFirstChildOfClass("TouchInterest") then tier=1
 else tier=3 end
 local d=(root.Position-part.Position).Magnitude
-if tier~=2 or d<=250 then
+if tier~=2 or d<=150 then
 table.insert(list,{part=part,prompt=prompt,tier=tier,dist=d})
 end
 end
@@ -885,13 +955,34 @@ p.RequiresLineOfSight=false
 p.MaxActivationDistance=math.max(p.MaxActivationDistance,30)
 end)
 for _=1,3 do
-if fireproximityprompt then
-pcall(fireproximityprompt,p)
-else
+-- 1) comando do executor
+if fireproximityprompt then pcall(fireproximityprompt,p) end
+-- 2) a mãozinha que o jogo desenha na tela: sinais do botão + toque em cima dela
+local ad=p.Parent
+local x,y
 pcall(function()
-p:InputHoldBegin()
+local pos=ad:IsA("Attachment") and ad.WorldPosition or ad.Position
+local v,on=workspace.CurrentCamera:WorldToViewportPoint(pos)
+if on then x,y=v.X,v.Y end
+end)
+pcall(function()
+local pg=player.PlayerGui
+local root=pg:FindFirstChild("ProximityPrompts") or pg
+for _,o in ipairs(root:GetDescendants()) do
+if o:IsA("BillboardGui") and o.Adornee==ad then
+for _,d in ipairs(o:GetDescendants()) do
+if d:IsA("GuiButton") then SX.sigBtn(d,x or 0,y or 0) end
+end
+end
+end
+end)
+if x then pressAt(x,y,0.12,5) end
+-- 3) tecla do prompt (PC)
+if not UIS.TouchEnabled then
+pcall(function()
+VIM:SendKeyEvent(true,p.KeyboardKeyCode,false,game)
 task.wait(0.1)
-p:InputHoldEnd()
+VIM:SendKeyEvent(false,p.KeyboardKeyCode,false,game)
 end)
 end
 task.wait(0.2)
@@ -1010,9 +1101,24 @@ end)
 btn("🔎 LISTAR PORTAIS",RX,0,175,32,function()
 local l=scanPortals()
 for n=1,math.min(#l,8) do
-print("[SANTIX] portal "..n.." tipo"..l[n].tier.." "..math.floor(l[n].dist).."st =",l[n].part:GetFullName())
+print("[SANTIX] portal "..n.." tipo"..l[n].tier.." "..math.floor(l[n].dist).."st =",l[n].part:GetFullName(),l[n].prompt and ("| prompt: "..l[n].prompt.ObjectText.." / "..l[n].prompt.ActionText) or "")
 end
 statusLabel.Text=#l>0 and ("🔎 "..#l.." achado(s): "..l[1].part.Name) or "🔎 nenhum portal achado"
+end)
+btn("🧪 TESTAR PORTAL",0,40,175,32,function()
+task.spawn(function()
+local l=scanPortals()
+if not l[1] then
+statusLabel.Text="🧪 nenhum portal achado"
+return
+end
+statusLabel.Text="🧪 testando: "..l[1].part.Name
+hold=false
+usePortal(l[1])
+task.wait(1)
+local ob=findOpenButton()
+if ob then clickGui(ob) end
+end)
 end)
 
 -- 🔨 AUTO FORJA (toca quando o marcador passa pelo meio da zona laranja)
@@ -1243,6 +1349,8 @@ end
 local a=searchSteps*2.4
 local rr=SEARCH_STEP*math.sqrt(searchSteps)
 local pos=Vector3.new(searchCenter.X+math.cos(a)*rr,searchCenter.Y,searchCenter.Z+math.sin(a)*rr)
+local gy=findGround(Vector3.new(pos.X,searchCenter.Y+10,pos.Z),nil)
+if gy and math.abs(gy+4-searchCenter.Y)<40 then pos=Vector3.new(pos.X,gy+4,pos.Z) end
 holdPos=CFrame.new(pos)*rot
 task.spawn(function()
 pcall(function() player:RequestStreamAroundAsync(pos,0.4) end)
@@ -1259,6 +1367,7 @@ target,enemies=findTarget()
 end
 if target then
 idle=0
+SX.up=false
 surfaced=false
 searchSteps=0
 searchCenter=nil
@@ -1270,6 +1379,19 @@ lastGT=0
 end
 else
 idle=idle+1
+-- 🌤️ sem NPC: sobe logo pra superfície (debaixo da terra a câmera escurece, parece que deu spawn)
+if not SX.up and not portalState and lastPos and idle*0.5>=SURFACE_QUICK then
+SX.up=true
+local r=getRoot()
+if r then
+local gy=findGround(lastPos+Vector3.new(0,5,0),lastModel)
+local cf=CFrame.new(r.Position.X,(gy or lastPos.Y)+4,r.Position.Z)*(r.CFrame-r.CFrame.Position)
+holdPos=cf
+r.CFrame=cf
+r.AssemblyLinearVelocity=Vector3.zero
+r.AssemblyAngularVelocity=Vector3.zero
+end
+end
 if not portalState and searchSteps<SEARCH_MAX and idle>=2 then
 searchStep()
 end
@@ -1776,7 +1898,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.5 carregado")
+print("[SANTIX] v7.6 carregado")
 -- FIM
 
 end)
