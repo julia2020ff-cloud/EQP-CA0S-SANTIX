@@ -57,9 +57,9 @@ local FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de 
 local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
 local SLOT_POS={
 attack=Vector2.new(0.875,0.739),
-skill1=Vector2.new(0.776,0.762), -- HABILIDADE 2
-skill2=Vector2.new(0.8205,0.609), -- HABILIDADE 3
-skill3=Vector2.new(0.900,0.553)} -- HABILIDADE 4 (ulti)
+skill1=Vector2.new(0.8205,0.609),
+skill2=Vector2.new(0.776,0.762),
+skill3=Vector2.new(0.900,0.553)}
 -- ⏱️ HABILIDADES: as 3 são apertadas juntas, de SKILL_TICK em SKILL_TICK segundos.
 -- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
 local SKILL_TICK=0.5
@@ -251,10 +251,10 @@ end)
 
 local order={"attack","skill1","skill2","skill3"}
 local slots={
-skill2={label="⚡\nHABILIDADE 3",x=0,y=42},
-skill3={label="💥\nHABILIDADE 4",x=92,y=42},
-skill1={label="🎯\nHABILIDADE 2",x=0,y=100},
-attack={label="🖱️\nAUTO CLIQUE",x=92,y=100}}
+attack={label="🖱️\nAUTO CLIQUE",x=0,y=42},
+skill1={label="🌀\nHABILIDADE 2",x=92,y=42},
+skill2={label="⚡\nHABILIDADE 3",x=0,y=100},
+skill3={label="💥\nHABILIDADE 4",x=92,y=100}}
 
 local function setSlot(k,v)
 slots[k].on=v
@@ -355,7 +355,7 @@ end)
 task.spawn(function()
 while gui.Parent do
 if master and not forgeActive then
-for _,k in ipairs({"skill3","skill1","skill2"}) do -- Hab4, Hab2, Hab3 (mesma ordem de antes)
+for _,k in ipairs({"skill3","skill2","skill1"}) do
 if slots[k].on then
 locked(k)
 task.wait(0.05)
@@ -531,7 +531,7 @@ local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
 local holdPos=nil
-local groundTarget,lastGT,riseCount=nil,0,0
+local groundTarget,lastGT=nil,0
 local searchSteps,searchCenter,portalTried=0,nil,false
 
 -- 🏔️ chão de verdade: ignora efeitos de habilidade, partes sem colisão e qualquer modelo com Humanoid
@@ -553,7 +553,7 @@ for _=1,10 do
 rp.FilterDescendantsInstances=ex
 local r=workspace:Raycast(origin,Vector3.new(0,-400,0),rp)
 if not r then return nil end
-if isSolid(r.Instance) then return r.Position.Y,r.Instance end
+if isSolid(r.Instance) then return r.Position.Y end
 table.insert(ex,r.Instance)
 end
 return nil
@@ -1168,20 +1168,9 @@ lastPos=np
 lastModel=target
 if FARM_FROM_GROUND and os.clock()-lastGT>0.1 then
 lastGT=os.clock()
-local gy,gi=findGround(np,target)
+local gy=findGround(np,target)
 if gy and math.abs(gy-np.Y)>120 then gy=nil end
-if gy then
-if not groundY or gy<=groundY+2 then
 groundY=gy
-riseCount=0
-else
-riseCount=riseCount+1
-if riseCount==1 then
-print("[SANTIX] chao suspeito ignorado:",gi and gi:GetFullName())
-end
-if riseCount>=20 then groundY=gy riseCount=0 end
-end
-end
 end
 local look=nr.CFrame.LookVector
 local flat=Vector3.new(look.X,0,look.Z)
