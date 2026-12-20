@@ -64,7 +64,7 @@ skill2=Vector2.new(0.776,0.762),
 skill3=Vector2.new(0.900,0.553)}
 -- ⏱️ HABILIDADES: as 3 são apertadas juntas, de SKILL_TICK em SKILL_TICK segundos.
 -- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
-local SKILL_TICK=0.5
+local SKILL_TICK=5 -- habilidades a cada 5 segundos
 local SKILL_HOLD=0.1
 local ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
 local OFF=Color3.fromRGB(22,11,46)
@@ -260,8 +260,8 @@ end)
 local order={"attack","skill1","skill2","skill3"}
 local slots={
 attack={label="🖱️\nAUTO CLIQUE",x=0,y=42},
-skill1={label="🌀\nHABILIDADE 2",x=92,y=42},
-skill2={label="⚡\nHABILIDADE 3",x=0,y=100},
+skill2={label="🌀\nHABILIDADE 2",x=92,y=42},
+skill1={label="⚡\nHABILIDADE 3",x=0,y=100},
 skill3={label="💥\nHABILIDADE 4",x=92,y=100}}
 
 local refreshAC,showTap,bindAttack
@@ -705,8 +705,8 @@ capReset()
 end)
 
 -- 🎯 CAPTURAR HABILIDADES (toque em cada botão do jogo)
-local capSeq={"skill1","skill2","skill3"}
-local capNames={skill1="HABILIDADE 2",skill2="HABILIDADE 3",skill3="HABILIDADE 4"}
+local capSeq={"skill2","skill1","skill3"}
+local capNames={skill2="HABILIDADE 2",skill1="HABILIDADE 3",skill3="HABILIDADE 4"}
 local capIdx=0
 local capSkBtn
 capSkBtn=btn("🎯 CAPTURAR HABS",RX,80,175,32,function()
@@ -1534,17 +1534,102 @@ if showTap then showTap(x,y) end
 task.spawn(SX.attackOnce)
 end)
 local spdBtn
-local SPD_STEPS={{"normal",0},{"extremo",200},{"extremo",300},{"extremo",500}}
+local SPD_STEPS={{"normal",0},{"extremo",200},{"extremo",300},{"extremo",400},{"extremo",500}}
 local spdI=1
-spdBtn=btn("⚡ VELOCIDADE: NORMAL",0,230,360,24,function()
+spdBtn=btn("⚡ NORMAL",0,230,175,24,function()
 spdI=spdI%#SPD_STEPS+1
-SPEED_MODE,EXTREME_CPS=SPD_STEPS[spdI][1],(SPD_STEPS[spdI][2]>0 and SPD_STEPS[spdI][2] or EXTREME_CPS)
+SPEED_MODE=SPD_STEPS[spdI][1]
+if SPD_STEPS[spdI][2]>0 then EXTREME_CPS=SPD_STEPS[spdI][2] end
 if SPEED_MODE=="normal" then
-spdBtn.Text="⚡ VELOCIDADE: NORMAL"
+spdBtn.Text="⚡ NORMAL"
 spdBtn.BackgroundColor3=OFF
 else
-spdBtn.Text="🔥 EXTREMO: "..EXTREME_CPS.."/s"
+spdBtn.Text="🔥 EXTREMO "..EXTREME_CPS.."/s"
 spdBtn.BackgroundColor3=ACC
+end
+end)
+spdBtn.TextSize=11
+
+-- 📍 BOLINHAS NUMERADAS: 1=⚔️ auto clique | 2,3,4=habilidades (mesma numeração do jogo)
+-- AJUSTAR: arraste cada bolinha em cima do botão do jogo. TRAVADAS: o toque passa direto pro jogo.
+local dotKeys={{"attack",1},{"skill2",2},{"skill1",3},{"skill3",4}}
+local dots,dotsAdjust={},true
+local dotBtn
+local function setDotsMode(adj)
+dotsAdjust=adj
+for _,d in pairs(dots) do
+d.f.Active=adj
+d.f.BackgroundTransparency=adj and 0.1 or 0.65
+d.lbl.TextTransparency=adj and 0 or 0.5
+end
+if dotBtn then
+dotBtn.Text=adj and "📍 BOLINHAS: AJUSTAR" or "📍 BOLINHAS: TRAVADAS"
+dotBtn.BackgroundColor3=adj and ACC or OFF
+end
+end
+local dragging=0
+for _,e in ipairs(dotKeys) do
+local k,n=e[1],e[2]
+local x,y=slotPos(k)
+local ins=GS:GetGuiInset()
+local d=new("Frame",{Size=UDim2.fromOffset(34,34),AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromOffset(x-ins.X,y-ins.Y),BackgroundColor3=(n==1) and Color3.fromRGB(255,60,90) or ACC,ZIndex=70,Active=true},gui)
+round(d,17)
+stroke(d,2).Transparency=0.1
+local lbl=new("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=tostring(n),Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),ZIndex=71,Active=false},d)
+dots[k]={f=d,lbl=lbl}
+local down,moved,ds,sp,id=false,false,nil,nil,nil
+d.InputBegan:Connect(function(i)
+if not dotsAdjust then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+down,moved,ds,sp,id=true,false,i.Position,d.Position,i
+dragging=dragging+1
+end
+end)
+UIS.InputChanged:Connect(function(i)
+if not down then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.Touch then
+if i~=id then return end
+elseif t~=Enum.UserInputType.MouseMovement then
+return
+end
+local dl=i.Position-ds
+if dl.Magnitude>6 then moved=true end
+if moved then d.Position=UDim2.fromOffset(sp.X.Offset+dl.X,sp.Y.Offset+dl.Y) end
+end)
+UIS.InputEnded:Connect(function(i)
+if not down then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.Touch then
+if i~=id then return end
+elseif t~=Enum.UserInputType.MouseButton1 then
+return
+end
+down=false
+dragging=math.max(0,dragging-1)
+if moved then
+local c=centerOf(d)
+slots[k].pos=Vector2.new(c.X,c.Y)
+end
+end)
+end
+dotBtn=btn("📍 BOLINHAS: AJUSTAR",RX,230,175,24,function()
+setDotsMode(not dotsAdjust)
+end)
+dotBtn.TextSize=11
+setDotsMode(true)
+-- se a posição for capturada pelos botões CAPTURAR, a bolinha acompanha
+task.spawn(function()
+while gui.Parent do
+task.wait(0.5)
+if dragging==0 then
+local ins=GS:GetGuiInset()
+for k,d in pairs(dots) do
+local p=slots[k].pos
+if p then d.f.Position=UDim2.fromOffset(p.X-ins.X,p.Y-ins.Y) end
+end
+end
 end
 end)
 local cdBox=box("⏱️ Delay do clique (s)",tostring(CLICK_DELAY),0,196,175,30)
