@@ -41,16 +41,21 @@ if old then old:Destroy() end
 local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
 local WALLPAPER_TRANSPARENCY=0.5
 local FARM_HEIGHT,FARM_DISTANCE=-10,0
-local CLICK_DELAY,ATTACK_HOLD=0.2,0.1
+local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
 local FARM_FROM_GROUND=true -- true: o -10 conta a partir do chão (NPC grande não te levanta)
 local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
-local SURFACE_DELAY=4 -- segundos de espera depois que o último NPC morre
+local SURFACE_DELAY=5 -- segundos de espera depois que o último NPC morre
+local PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
+local PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
+local PORTAL_WAIT=3 -- segundos esperando o jogo te levar pra sala nova
+local SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
+local SCOUT_MAX=10 -- máximo de passos avançando
 local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
 local SLOT_POS={
-attack=Vector2.new(0.875,0.738),
-skill1=Vector2.new(0.821,0.608),
-skill2=Vector2.new(0.776,0.764),
-skill3=Vector2.new(0.900,0.552)}
+attack=Vector2.new(0.875,0.739),
+skill1=Vector2.new(0.8205,0.609),
+skill2=Vector2.new(0.776,0.762),
+skill3=Vector2.new(0.900,0.553)}
 -- ⏱️ HABILIDADES: as 3 são apertadas juntas, de SKILL_TICK em SKILL_TICK segundos.
 -- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
 local SKILL_TICK=0.5
@@ -66,7 +71,7 @@ gui.Name="EQPCAOSSANTIX"
 gui.ResetOnSpawn=false
 gui.DisplayOrder=100
 gui.Parent=player:WaitForChild("PlayerGui")
-local FULL=UDim2.fromOffset(340,362)
+local FULL=UDim2.fromOffset(340,396)
 local MINI=UDim2.fromOffset(340,38)
 
 local function new(class,props,parent)
@@ -249,9 +254,9 @@ pcall(function() firesignal(sb.Activated) end)
 end
 return
 end
-pressAt(x,y,ATTACK_HOLD)
+pressAt(x,y,ATTACK_HOLD,2)
 local b=slots.attack.bound
-if b and b.Parent and firesignal then
+if b and b.Parent and firesignal and not slots.attack.pos then
 pcall(function() firesignal(b.MouseButton1Click) end)
 pcall(function() firesignal(b.Activated) end)
 end
@@ -269,12 +274,15 @@ pcall(pressSlot,k)
 busy=false
 end
 
--- ⚔️ AUTO CLIQUE (ataque, mesmo tempo do original)
+-- ⚔️ AUTO CLIQUE (sem parar; no celular usa um toque próprio, então as habilidades não travam o ataque)
 task.spawn(function()
 while gui.Parent do
 if master and slots.attack.on then
+if UIS.TouchEnabled then
+pcall(pressSlot,"attack")
+else
 locked("attack")
-task.wait(0.05)
+end
 end
 task.wait(CLICK_DELAY)
 end
@@ -389,12 +397,13 @@ local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
 for _,o in ipairs(objs) do
 if o:IsDescendantOf(gui) then return end
 end
+slots.attack.pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
 local o=objs[1]
-if not o then return end
-local target=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton") or o
-slots.attack.bound=target
-print("[SANTIX] ataque capturado:",target:GetFullName())
-statusLabel.Text="✅ ataque: "..target.Name
+if o then
+slots.attack.bound=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton") or o
+end
+print("[SANTIX] ataque capturado em",slots.attack.pos)
+statusLabel.Text="✅ ataque capturado"
 capReset()
 end)
 
@@ -485,6 +494,71 @@ end
 return nil
 end
 
+-- 🌀 AUTO PORTAIS
+local autoPortal=false
+local portalState,portalT,scoutSteps=nil,0,0
+local portalMsg={search="🌀 procurando portal",wait="🌀 entrando no portal",scout="🧭 avançando p/ achar NPC"}
+local function nameMatch(t)
+t=string.lower(tostring(t or ""))
+for _,n in ipairs(PORTAL_NAMES) do
+if string.find(t,n,1,true) then return true end
+end
+return false
+end
+local function ancMatch(o)
+local a=o
+for _=1,3 do
+if not a or a==workspace then return false end
+if nameMatch(a.Name) then return true end
+a=a.Parent
+end
+return false
+end
+local function scanPortals()
+local root=getRoot()
+local list={}
+if not root then return list end
+local ch=player.Character
+for _,o in ipairs(workspace:GetDescendants()) do
+local part,prompt
+if o:IsA("ProximityPrompt") then
+local pp=o.Parent
+if pp and pp:IsA("BasePart") and (nameMatch(o.ObjectText) or nameMatch(o.ActionText) or ancMatch(pp)) then
+part,prompt=pp,o
+end
+elseif o:IsA("BasePart") and ancMatch(o) then
+part=o
+end
+if part and not (ch and part:IsDescendantOf(ch)) then
+local m=part:FindFirstAncestorOfClass("Model")
+if not (m and m:FindFirstChildOfClass("Humanoid")) then
+local tier=(prompt or part:FindFirstChildOfClass("TouchInterest")) and 1 or 2
+table.insert(list,{part=part,prompt=prompt,tier=tier,dist=(root.Position-part.Position).Magnitude})
+end
+end
+end
+table.sort(list,function(a,b)
+if a.tier~=b.tier then return a.tier<b.tier end
+return a.dist<b.dist
+end)
+return list
+end
+local function usePortal(c)
+local r=getRoot()
+if not r then return end
+r.CFrame=c.part.CFrame+Vector3.new(0,3,0)
+r.AssemblyLinearVelocity=Vector3.zero
+if c.prompt and fireproximityprompt then pcall(fireproximityprompt,c.prompt) end
+if firetouchinterest then
+pcall(function()
+firetouchinterest(r,c.part,0)
+task.wait(0.1)
+firetouchinterest(r,c.part,1)
+end)
+end
+print("[SANTIX] portal usado:",c.part:GetFullName())
+end
+
 local function scan(containers)
 local root=getRoot()
 if not root then return nil,0 end
@@ -541,6 +615,7 @@ end
 setMaster(true)
 else
 target=nil
+portalState=nil
 targetLabel.Text="🎯 ALVO: NENHUM"
 statusLabel.Text="💤 farm desligado"
 for _,k in ipairs(order) do
@@ -558,6 +633,21 @@ end)
 
 targetLabel=label("🎯 ALVO: NENHUM",15,218,150,18,Color3.fromRGB(0,255,170),13)
 statusLabel=label("💤 farm desligado",15,238,150,16,Color3.fromRGB(200,200,210),11)
+
+local portalBtn
+portalBtn=btn("🌀 AUTO PORTAIS: OFF",15,322,150,28,function()
+autoPortal=not autoPortal
+portalState=nil
+portalBtn.Text=autoPortal and "🌀 AUTO PORTAIS: ON" or "🌀 AUTO PORTAIS: OFF"
+portalBtn.BackgroundColor3=autoPortal and ON or OFF
+end)
+btn("🔎 LISTAR PORTAIS",175,322,150,28,function()
+local l=scanPortals()
+for n=1,math.min(#l,8) do
+print("[SANTIX] portal "..n.." tipo"..l[n].tier.." "..math.floor(l[n].dist).."st =",l[n].part:GetFullName())
+end
+statusLabel.Text=#l>0 and ("🔎 "..#l.." achado(s): "..l[1].part.Name) or "🔎 nenhum portal achado"
+end)
 
 task.spawn(function()
 local last
@@ -581,6 +671,10 @@ end
 if SURFACE_ON_IDLE and not target and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
 surfaced=true
 holdPos=nil
+if autoPortal then
+portalState="search"
+portalT=os.clock()
+end
 local r=getRoot()
 if r then
 local rp=RaycastParams.new()
@@ -597,6 +691,43 @@ r.AssemblyAngularVelocity=Vector3.zero
 statusLabel.Text="⬆️ voltei pra superfície"
 end
 end
+if portalState then
+if target or not autoPortal then
+if portalState=="scout" and not target then holdPos=nil end
+portalState=nil
+elseif portalState=="search" then
+local l=scanPortals()
+if l[1] then
+usePortal(l[1])
+portalState="wait"
+portalT=os.clock()
+elseif os.clock()-portalT>PORTAL_SEARCH_TIME then
+portalState=nil
+end
+elseif portalState=="wait" then
+if os.clock()-portalT>=PORTAL_WAIT then
+portalState="scout"
+scoutSteps=0
+local r=getRoot()
+holdPos=r and r.CFrame or nil
+end
+elseif portalState=="scout" then
+local r=getRoot()
+if r and holdPos then
+local look=r.CFrame.LookVector
+local flat=Vector3.new(look.X,0,look.Z)
+if flat.Magnitude>0.01 then flat=flat.Unit end
+holdPos=holdPos+flat*SCOUT_STEP
+scoutSteps=scoutSteps+1
+if scoutSteps>=SCOUT_MAX then
+portalState=nil
+holdPos=nil
+end
+else
+portalState=nil
+end
+end
+end
 if target~=last then
 last=target
 if target then print("[SANTIX] alvo:",target:GetFullName()) end
@@ -609,7 +740,7 @@ targetLabel.Text="🎯 "..target.Name
 statusLabel.Text="👹 "..enemies.." inimigos • 📏 "..dist.." studs"
 else
 targetLabel.Text="🔎 PROCURANDO..."
-statusLabel.Text="👹 0 inimigos achados"
+statusLabel.Text=portalState and portalMsg[portalState] or "👹 0 inimigos achados"
 end
 end
 task.wait(0.5)
