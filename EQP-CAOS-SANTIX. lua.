@@ -531,7 +531,7 @@ local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
 local holdPos=nil
-local groundTarget,lastGT=nil,0
+local groundTarget,lastGT,riseCount=nil,0,0
 local searchSteps,searchCenter,portalTried=0,nil,false
 
 -- 🏔️ chão de verdade: ignora efeitos de habilidade, partes sem colisão e qualquer modelo com Humanoid
@@ -553,7 +553,7 @@ for _=1,10 do
 rp.FilterDescendantsInstances=ex
 local r=workspace:Raycast(origin,Vector3.new(0,-400,0),rp)
 if not r then return nil end
-if isSolid(r.Instance) then return r.Position.Y end
+if isSolid(r.Instance) then return r.Position.Y,r.Instance end
 table.insert(ex,r.Instance)
 end
 return nil
@@ -1108,6 +1108,11 @@ local entrou=(not pc) or (not pc.part.Parent) or (r~=nil and (r.Position-pc.part
 if entrou then
 portalState=nil
 failedPortals={}
+local rr=getRoot()
+if rr then
+holdPos=rr.CFrame
+rr.AssemblyLinearVelocity=Vector3.zero
+end
 lastPos=nil
 surfaced=true
 portalTried=false
@@ -1150,6 +1155,9 @@ if holdPos then
 root.CFrame=holdPos
 root.AssemblyLinearVelocity=Vector3.zero
 root.AssemblyAngularVelocity=Vector3.zero
+elseif not portalState and root.AssemblyLinearVelocity.Y<-60 then
+holdPos=root.CFrame
+root.AssemblyLinearVelocity=Vector3.zero
 end
 return
 end
@@ -1160,9 +1168,20 @@ lastPos=np
 lastModel=target
 if FARM_FROM_GROUND and os.clock()-lastGT>0.1 then
 lastGT=os.clock()
-local gy=findGround(np,target)
+local gy,gi=findGround(np,target)
 if gy and math.abs(gy-np.Y)>120 then gy=nil end
+if gy then
+if not groundY or gy<=groundY+2 then
 groundY=gy
+riseCount=0
+else
+riseCount=riseCount+1
+if riseCount==1 then
+print("[SANTIX] chao suspeito ignorado:",gi and gi:GetFullName())
+end
+if riseCount>=20 then groundY=gy riseCount=0 end
+end
+end
 end
 local look=nr.CFrame.LookVector
 local flat=Vector3.new(look.X,0,look.Z)
