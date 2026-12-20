@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v6.7 DEBUG (mostra erro na tela)
+-- 🔧 EQP CAØS SANTIX v6.9 DEBUG (mostra erro na tela)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -27,7 +27,7 @@ if secs then task.delay(secs,function() g:Destroy() end) end
 end
 dbg("SANTIX: iniciando...",Color3.fromRGB(255,255,0),3)
 local ok,err=pcall(function()
--- 👑 EQP CAØS SANTIX v6.7 (compacto)
+-- 👑 EQP CAØS SANTIX v6.9 (compacto)
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
 local RS=game:GetService("RunService")
@@ -42,6 +42,7 @@ local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
 local WALLPAPER_TRANSPARENCY=0.5
 local FARM_HEIGHT,FARM_DISTANCE=-10,0
 local CLICK_DELAY,ATTACK_HOLD=0.2,0.1
+local FARM_FROM_GROUND=true -- true: o -10 conta a partir do chão (NPC grande não te levanta)
 local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
 local SLOT_POS={
 attack=Vector2.new(0.875,0.738),
@@ -52,6 +53,7 @@ skill3=Vector2.new(0.900,0.552)}
 -- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
 local SKILL_TICK=0.5
 local SKILL_HOLD=0.1
+local ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
 local OFF=Color3.fromRGB(35,35,50)
 local ON=Color3.fromRGB(0,170,110)
 local ACC=Color3.fromRGB(140,80,255)
@@ -81,7 +83,7 @@ new("UIStroke",{Color=ACC,Thickness=1.5},panel)
 local hasWp=WALLPAPER_ID~="rbxassetid://0"
 local wallpaper=new("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image=WALLPAPER_ID,ImageTransparency=WALLPAPER_TRANSPARENCY,ScaleType=Enum.ScaleType.Crop,ZIndex=0,Visible=hasWp},panel)
 round(wallpaper,12)
-local title=new("TextButton",{Size=UDim2.new(1,0,0,38),Text="👑 EQP CAØS SANTIX v6.7 [-]",Font=Enum.Font.GothamBold,TextSize=15,TextColor3=Color3.new(1,1,1),BackgroundTransparency=1},panel)
+local title=new("TextButton",{Size=UDim2.new(1,0,0,38),Text="👑 EQP CAØS SANTIX v6.9 [-]",Font=Enum.Font.GothamBold,TextSize=15,TextColor3=Color3.new(1,1,1),BackgroundTransparency=1},panel)
 local content=new("Frame",{Position=UDim2.fromOffset(0,38),Size=UDim2.new(1,0,1,-38),BackgroundTransparency=1},panel)
 
 local function btn(text,x,y,w,h,cb)
@@ -103,7 +105,7 @@ local c=player.Character
 return c and c:FindFirstChild("HumanoidRootPart")
 end
 local function npcRootOf(n)
-return n and (n:FindFirstChild("HumanoidRootPart") or n.PrimaryPart)
+return n and (n:FindFirstChild("HumanoidRootPart") or n.PrimaryPart or n:FindFirstChildWhichIsA("BasePart"))
 end
 local targetLabel,statusLabel
 local bindButtons
@@ -223,8 +225,19 @@ local sc=workspace.CurrentCamera.ViewportSize
 return SLOT_POS[k].X*sc.X,SLOT_POS[k].Y*sc.Y
 end
 
+local findUltBtn
 local function pressSlot(k)
 local x,y=slotPos(k)
+if k=="skill3" then
+pressAt(x,y,ULT_HOLD)
+local ub=(not slots[k].pos) and findUltBtn and findUltBtn()
+if ub and firesignal then
+for _,sig in ipairs({"Activated","MouseButton1Click","MouseButton1Down","MouseButton1Up"}) do
+pcall(function() firesignal(ub[sig]) end)
+end
+end
+return
+end
 if k~="attack" then
 pressAt(x,y,SKILL_HOLD)
 local sb=slots[k].bound
@@ -287,6 +300,30 @@ if o:IsA("ScreenGui") and not o.Enabled then return false end
 o=o.Parent
 end
 return true
+end
+
+local ultBtn,lastUltScan=nil,-99
+findUltBtn=function()
+if ultBtn and ultBtn.Parent then return ultBtn end
+ultBtn=nil
+if os.clock()-lastUltScan<10 then return nil end
+lastUltScan=os.clock()
+local sc=workspace.CurrentCamera.ViewportSize
+local inset=GS:GetGuiInset()
+local best,bd=nil,0.05
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not o:IsDescendantOf(gui) and o.AbsoluteSize.X>=30 and o.AbsoluteSize.X<=250 and visible(o) then
+local c=o.AbsolutePosition+o.AbsoluteSize/2+inset
+local d=(Vector2.new(c.X/sc.X,c.Y/sc.Y)-SLOT_POS.skill3).Magnitude
+if d<bd then
+best=o
+bd=d
+end
+end
+end
+ultBtn=best
+if best then print("[SANTIX] ulti =",best:GetFullName()) end
+return best
 end
 
 function bindButtons()
@@ -391,10 +428,34 @@ capSkBtn.Text="👆 TOQUE: "..capNames[capSeq[capIdx]]
 end
 end)
 
+-- 🎯 CAPTURAR SÓ A ULTI (um toque no punho)
+local capUlt=false
+local capUltBtn
+capUltBtn=btn("🎯 CAPTURAR ULTI",175,290,150,28,function()
+capUlt=true
+capUltBtn.Text="👆 TOQUE NO PUNHO"
+capUltBtn.BackgroundColor3=ACC
+end)
+UIS.InputBegan:Connect(function(i)
+if not capUlt then return end
+local t=i.UserInputType
+if t~=Enum.UserInputType.Touch and t~=Enum.UserInputType.MouseButton1 then return end
+local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then return end
+end
+slots.skill3.pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
+capUlt=false
+capUltBtn.Text="🎯 CAPTURAR ULTI"
+capUltBtn.BackgroundColor3=OFF
+statusLabel.Text="✅ ulti capturada"
+end)
+
 -- 🤖 AUTO FARM
 local target,enemies,farm,lastPos=nil,0,false,nil
 local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
+local groundY=nil
 
 local function scan(containers)
 local root=getRoot()
@@ -481,10 +542,21 @@ end
 if target then
 idle=0
 surfaced=false
+local tr0=npcRootOf(target)
+if tr0 and FARM_FROM_GROUND then
+local rp0=RaycastParams.new()
+rp0.FilterType=Enum.RaycastFilterType.Exclude
+local ex0={target}
+if player.Character then table.insert(ex0,player.Character) end
+rp0.FilterDescendantsInstances=ex0
+local r0=workspace:Raycast(tr0.Position,Vector3.new(0,-300,0),rp0)
+groundY=r0 and r0.Position.Y or nil
+end
 else
 idle=idle+1
+groundY=nil
 end
-if not target and idle>=2 and not surfaced and lastPos then
+if not target and idle>=6 and not surfaced and lastPos then
 surfaced=true
 local r=getRoot()
 if r then
@@ -534,7 +606,9 @@ local flat=Vector3.new(look.X,0,look.Z)
 if flat.Magnitude>0.01 then flat=flat.Unit else flat=Vector3.zero end
 local dist=tonumber(fdBox.Text) or FARM_DISTANCE
 local height=tonumber(fhBox.Text) or FARM_HEIGHT
-local pos=np-flat*dist+Vector3.new(0,height,0)
+local by=np.Y
+if groundY then by=math.min(np.Y,groundY+3) end
+local pos=Vector3.new(np.X,by,np.Z)-flat*dist+Vector3.new(0,height,0)
 local lt=Vector3.new(np.X,pos.Y,np.Z)
 if (lt-pos).Magnitude>0.1 then
 root.CFrame=CFrame.lookAt(pos,lt)
@@ -561,7 +635,7 @@ mini=not mini
 content.Visible=not mini
 wallpaper.Visible=hasWp and not mini
 panel.Size=mini and MINI or FULL
-title.Text="👑 EQP CAØS SANTIX v6.7 "..(mini and "[+]" or "[-]")
+title.Text="👑 EQP CAØS SANTIX v6.9 "..(mini and "[+]" or "[-]")
 end)
 
 local drag,ds,sp=false,nil,nil
@@ -587,7 +661,7 @@ drag=false
 end
 end)
 
-print("[SANTIX] v6.7 carregado")
+print("[SANTIX] v6.9 carregado")
 -- FIM
 
 end)
