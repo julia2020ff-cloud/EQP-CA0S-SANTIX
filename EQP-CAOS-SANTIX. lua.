@@ -1536,7 +1536,7 @@ end)
 local spdBtn
 local SPD_STEPS={{"normal",0},{"extremo",200},{"extremo",300},{"extremo",500}}
 local spdI=1
-spdBtn=btn("⚡ VELOCIDADE: NORMAL",RX,0,175,32,function()
+spdBtn=btn("⚡ VELOCIDADE: NORMAL",0,230,360,24,function()
 spdI=spdI%#SPD_STEPS+1
 SPEED_MODE,EXTREME_CPS=SPD_STEPS[spdI][1],(SPD_STEPS[spdI][2]>0 and SPD_STEPS[spdI][2] or EXTREME_CPS)
 if SPEED_MODE=="normal" then
