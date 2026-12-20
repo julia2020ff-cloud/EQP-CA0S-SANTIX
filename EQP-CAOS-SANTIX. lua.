@@ -1,5 +1,5 @@
--- 👑 EQP CAØS SANTIX v6.0
--- Painel com quadrados de combate + auto farm + auto clique
+-- 👑 EQP CAØS SANTIX v6.1
+-- Painel com botão mestre de auto clique + auto farm grudado no NPC
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
@@ -18,9 +18,10 @@ if old then old:Destroy() end
 local WALLPAPER_ID = "rbxassetid://0"   -- 🖼️ coloque o ID da sua imagem
 local WALLPAPER_TRANSPARENCY = 0.5      -- 0 = opaca, 1 = invisível
 
-local FARM_DISTANCE = 4     -- distância atrás do NPC
-local FARM_HEIGHT = 0       -- altura extra em relação ao NPC
-local CLICK_DELAY = 0.2     -- intervalo entre as rodadas de cliques
+local DEFAULT_FARM_HEIGHT = -10   -- altura do farm em relação ao NPC (negativo = embaixo)
+local DEFAULT_FARM_DISTANCE = 0   -- distância atrás do NPC (0 = grudado)
+local CLICK_DELAY = 0.2           -- intervalo entre as rodadas de cliques
+local ATTACK_HOLD = 0.1           -- tempo que o toque do ataque fica pressionado
 
 local NPC_FOLDERS = {"NPCs","Mobs","Enemies","Entities"}
 
@@ -45,7 +46,7 @@ gui.ResetOnSpawn = false
 gui.DisplayOrder = 100
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local PANEL_FULL = UDim2.fromOffset(340, 290)
+local PANEL_FULL = UDim2.fromOffset(340, 330)
 local PANEL_MINI = UDim2.fromOffset(340, 38)
 
 local function corner(obj, radius)
@@ -57,7 +58,7 @@ end
 
 local panel = Instance.new("Frame")
 panel.Size = PANEL_FULL
-panel.Position = UDim2.new(0.5, -170, 0.15, 0)
+panel.Position = UDim2.new(0.5, -170, 0.05, 0)
 panel.BackgroundColor3 = Color3.fromRGB(15,15,20)
 panel.BackgroundTransparency = 0.2
 panel.ClipsDescendants = true
@@ -84,7 +85,7 @@ corner(wallpaper, 12)
 
 local title = Instance.new("TextButton")
 title.Size = UDim2.new(1,0,0,38)
-title.Text = "👑 EQP CAØS SANTIX v6.0 [-]"
+title.Text = "👑 EQP CAØS SANTIX v6.1 [-]"
 title.Font = Enum.Font.GothamBold
 title.TextSize = 15
 title.TextColor3 = Color3.new(1,1,1)
@@ -128,6 +129,23 @@ local function makeLabel(text, x, y, w, h, color, size)
     return l
 end
 
+local function makeBox(placeholder, text, x, y, w, h)
+    local box = Instance.new("TextBox")
+    box.Position = UDim2.fromOffset(x, y)
+    box.Size = UDim2.fromOffset(w, h)
+    box.PlaceholderText = placeholder
+    box.Text = text
+    box.Font = Enum.Font.GothamBold
+    box.TextSize = 13
+    box.TextColor3 = Color3.new(1,1,1)
+    box.PlaceholderColor3 = Color3.fromRGB(160,160,170)
+    box.BackgroundColor3 = COLOR_OFF
+    box.ClearTextOnFocus = false
+    box.Parent = content
+    corner(box, 8)
+    return box
+end
+
 local function getRoot()
     local character = player.Character
     return character and character:FindFirstChild("HumanoidRootPart")
@@ -137,23 +155,15 @@ local function getNpcRoot(npc)
     return npc and (npc:FindFirstChild("HumanoidRootPart") or npc.PrimaryPart)
 end
 
+local targetLabel
+local statusLabel
+
 ----------------------------------------------------------------
--- 📏 COLUNA DA DIREITA: ALTURA E POSIÇÃO
+-- 📏 COLUNA DA DIREITA: ALTURA, POSIÇÃO E AJUSTES DO FARM
 ----------------------------------------------------------------
 local RIGHT_X = 175
 
-local heightBox = Instance.new("TextBox")
-heightBox.Position = UDim2.fromOffset(RIGHT_X, 8)
-heightBox.Size = UDim2.fromOffset(150, 30)
-heightBox.PlaceholderText = "📏 Altura -100 a 100"
-heightBox.Text = "0"
-heightBox.Font = Enum.Font.GothamBold
-heightBox.TextSize = 13
-heightBox.TextColor3 = Color3.new(1,1,1)
-heightBox.PlaceholderColor3 = Color3.fromRGB(160,160,170)
-heightBox.BackgroundColor3 = COLOR_OFF
-heightBox.Parent = content
-corner(heightBox, 8)
+local heightBox = makeBox("📏 Altura -100 a 100", "0", RIGHT_X, 8, 150, 30)
 
 local holdEnabled = false
 local holdConnection
@@ -234,9 +244,33 @@ makeButton("📍 CENTRALIZAR", RIGHT_X, 188, 150, 30, function()
     end
 end)
 
+local farmHeightBox = makeBox("⬇️ Altura do farm", tostring(DEFAULT_FARM_HEIGHT), RIGHT_X, 224, 150, 28)
+local farmDistanceBox = makeBox("↔️ Distância do farm", tostring(DEFAULT_FARM_DISTANCE), RIGHT_X, 258, 150, 28)
+
+local function farmHeight()
+    return tonumber(farmHeightBox.Text) or DEFAULT_FARM_HEIGHT
+end
+
+local function farmDistance()
+    return tonumber(farmDistanceBox.Text) or DEFAULT_FARM_DISTANCE
+end
+
 ----------------------------------------------------------------
--- ⚔️ COLUNA DA ESQUERDA: QUADRADOS DE COMBATE (AUTO CLIQUE)
+-- 🖱️ COLUNA DA ESQUERDA: BOTÃO MESTRE + QUADRADOS DE COMBATE
 ----------------------------------------------------------------
+local masterEnabled = false
+local masterButton
+
+local function setMaster(value)
+    masterEnabled = value
+    masterButton.Text = masterEnabled and "🖱️ AUTO CLIQUE: ON" or "🖱️ AUTO CLIQUE: OFF"
+    masterButton.BackgroundColor3 = masterEnabled and COLOR_ON or COLOR_OFF
+end
+
+masterButton = makeButton("🖱️ AUTO CLIQUE: OFF", 15, 8, 150, 30, function()
+    setMaster(not masterEnabled)
+end)
+
 local slotOrder = {"attack","skill1","skill2","skill3"}
 
 local slots = {
@@ -246,41 +280,35 @@ local slots = {
     skill3 = {label = "⚡\nHAB 3", enabled = false, button = nil},
 }
 
-local function refreshSlot(key)
-    local slot = slots[key]
-    slot.ui.BackgroundColor3 = slot.enabled and COLOR_ON or COLOR_OFF
-end
-
 local function setSlot(key, value)
     slots[key].enabled = value
-    refreshSlot(key)
+    slots[key].ui.BackgroundColor3 = value and COLOR_ACCENT or COLOR_OFF
 end
 
 local slotLayout = {
-    attack = {15, 8},
-    skill1 = {95, 8},
-    skill2 = {15, 70},
-    skill3 = {95, 70},
+    attack = {15, 44},
+    skill1 = {95, 44},
+    skill2 = {15, 98},
+    skill3 = {95, 98},
 }
 
 for _,key in ipairs(slotOrder) do
     local pos = slotLayout[key]
-    slots[key].ui = makeButton(slots[key].label, pos[1], pos[2], 70, 56, function()
+    slots[key].ui = makeButton(slots[key].label, pos[1], pos[2], 70, 48, function()
         setSlot(key, not slots[key].enabled)
     end)
-    slots[key].ui.TextSize = 14
 end
 
 -- Clique simulado na tela
-local function pressAt(x, y)
+local function pressAt(x, y, hold)
     local ok = pcall(function()
         if UIS.TouchEnabled then
             VIM:SendTouchEvent(1, 0, x, y)
-            task.wait(0.03)
+            task.wait(hold or 0.03)
             VIM:SendTouchEvent(1, 2, x, y)
         else
             VIM:SendMouseButtonEvent(x, y, 0, true, game, 0)
-            task.wait(0.03)
+            task.wait(hold or 0.03)
             VIM:SendMouseButtonEvent(x, y, 0, false, game, 0)
         end
     end)
@@ -303,24 +331,36 @@ end
 
 local function pressSlot(key)
     local x, y = slotPosition(key)
-    pressAt(x, y)
 
-    -- ataque também aciona a arma equipada
     if key == "attack" then
+        -- toque mais longo + sinais do botão + arma equipada
+        pressAt(x, y, ATTACK_HOLD)
+
+        local btn = slots.attack.button
+        if btn and btn.Parent and firesignal then
+            pcall(function() firesignal(btn.MouseButton1Click) end)
+            pcall(function() firesignal(btn.Activated) end)
+        end
+
         local char = player.Character
         local tool = char and char:FindFirstChildOfClass("Tool")
         if tool then
             pcall(function() tool:Activate() end)
         end
+    else
+        pressAt(x, y)
     end
 end
 
+-- Só clica quando o botão mestre está ligado
 task.spawn(function()
     while gui.Parent do
-        for _,key in ipairs(slotOrder) do
-            if slots[key].enabled then
-                pressSlot(key)
-                task.wait(0.05)
+        if masterEnabled then
+            for _,key in ipairs(slotOrder) do
+                if slots[key].enabled then
+                    pressSlot(key)
+                    task.wait(0.05)
+                end
             end
         end
 
@@ -328,7 +368,6 @@ task.spawn(function()
     end
 end)
 
--- 🔍 Ajusta os quadrados aos botões reais do jogo
 local function reallyVisible(obj)
     local current = obj
     while current and current ~= player.PlayerGui do
@@ -343,8 +382,7 @@ local function reallyVisible(obj)
     return true
 end
 
-local statusLabel -- definido mais abaixo
-
+-- 🔍 Ajusta os quadrados aos botões reais do jogo
 local function bindGameButtons()
     local screen = workspace.CurrentCamera.ViewportSize
     local inset = GuiService:GetGuiInset()
@@ -386,9 +424,60 @@ local function bindGameButtons()
     return found
 end
 
-makeButton("🔍 AJUSTAR BOTÕES", 15, 134, 150, 30, function()
+makeButton("🔍 AJUSTAR BOTÕES", 15, 152, 150, 28, function()
     local found = bindGameButtons()
     statusLabel.Text = "🔍 ajustei "..found.."/4 botões"
+end)
+
+-- 🎯 Captura o botão de ataque tocando nele no jogo
+local capturing = false
+local captureButton
+
+local function resetCaptureButton()
+    capturing = false
+    captureButton.Text = "🎯 CAPTURAR ⚔️"
+    captureButton.BackgroundColor3 = COLOR_OFF
+end
+
+captureButton = makeButton("🎯 CAPTURAR ⚔️", 15, 258, 150, 28, function()
+    capturing = not capturing
+
+    if capturing then
+        captureButton.Text = "👆 TOQUE NO ⚔️ DO JOGO"
+        captureButton.BackgroundColor3 = COLOR_ACCENT
+    else
+        resetCaptureButton()
+    end
+end)
+
+UIS.InputBegan:Connect(function(input)
+    if not capturing then return end
+    if input.UserInputType ~= Enum.UserInputType.Touch
+    and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+        return
+    end
+
+    local objs = player.PlayerGui:GetGuiObjectsAtPosition(
+        input.Position.X,
+        input.Position.Y
+    )
+
+    -- toque no próprio painel não conta
+    for _,obj in ipairs(objs) do
+        if obj:IsDescendantOf(gui) then return end
+    end
+
+    local obj = objs[1]
+    if not obj then return end
+
+    local target = obj:IsA("GuiButton") and obj
+        or obj:FindFirstAncestorWhichIsA("GuiButton")
+        or obj
+
+    slots.attack.button = target
+    print("[SANTIX] ataque capturado:", target:GetFullName())
+    statusLabel.Text = "✅ ataque: "..target.Name
+    resetCaptureButton()
 end)
 
 ----------------------------------------------------------------
@@ -397,6 +486,9 @@ end)
 local selectedNPC
 local enemyCount = 0
 local farmEnabled = false
+local lastNpcPos
+local masterBeforeFarm = false
+local attackBeforeFarm = false
 
 local function scanContainers(containers)
     local root = getRoot()
@@ -457,28 +549,42 @@ local function findTarget()
     return nearest, count or 0
 end
 
-local targetLabel
 local farmButton
-farmButton = makeButton("🤖 AUTO FARM: OFF", 15, 170, 150, 30, function()
+farmButton = makeButton("🤖 AUTO FARM: OFF", 15, 186, 150, 28, function()
     farmEnabled = not farmEnabled
 
     if farmEnabled then
         holdEnabled = false
         farmButton.Text = "🤖 AUTO FARM: ON"
         farmButton.BackgroundColor3 = COLOR_ON
+
+        -- liga o auto clique de ataque junto com o farm
+        masterBeforeFarm = masterEnabled
+        attackBeforeFarm = slots.attack.enabled
         setSlot("attack", true)
+        setMaster(true)
     else
         farmButton.Text = "🤖 AUTO FARM: OFF"
         farmButton.BackgroundColor3 = COLOR_OFF
         selectedNPC = nil
         targetLabel.Text = "🎯 ALVO: NENHUM"
         statusLabel.Text = "💤 farm desligado"
-        setSlot("attack", false)
+
+        setSlot("attack", attackBeforeFarm)
+        setMaster(masterBeforeFarm)
+
+        -- tira o personagem de baixo do chão
+        local root = getRoot()
+        if root and lastNpcPos then
+            root.CFrame = CFrame.new(lastNpcPos + Vector3.new(0, 6, 0))
+            root.AssemblyLinearVelocity = Vector3.zero
+        end
+        lastNpcPos = nil
     end
 end)
 
-targetLabel = makeLabel("🎯 ALVO: NENHUM", 15, 206, 150, 20, Color3.fromRGB(0,255,170), 13)
-statusLabel = makeLabel("💤 farm desligado", 15, 228, 150, 18, Color3.fromRGB(200,200,210), 11)
+targetLabel = makeLabel("🎯 ALVO: NENHUM", 15, 218, 150, 18, Color3.fromRGB(0,255,170), 13)
+statusLabel = makeLabel("💤 farm desligado", 15, 238, 150, 16, Color3.fromRGB(200,200,210), 11)
 
 -- Escolhe / troca o alvo
 task.spawn(function()
@@ -521,7 +627,7 @@ task.spawn(function()
     end
 end)
 
--- Fica atrás do alvo a cada frame
+-- Fica grudado no alvo a cada frame (embaixo dele, se a altura for negativa)
 RunService.Heartbeat:Connect(function()
     if not farmEnabled or not selectedNPC then return end
 
@@ -529,62 +635,27 @@ RunService.Heartbeat:Connect(function()
     local npcRoot = getNpcRoot(selectedNPC)
     if not root or not npcRoot then return end
 
-    local pos = (npcRoot.CFrame * CFrame.new(0, FARM_HEIGHT, FARM_DISTANCE)).Position
-    root.CFrame = CFrame.lookAt(
-        pos,
-        Vector3.new(npcRoot.Position.X, pos.Y, npcRoot.Position.Z)
-    )
+    local npcPos = npcRoot.Position
+    lastNpcPos = npcPos
+
+    local look = npcRoot.CFrame.LookVector
+    local flat = Vector3.new(look.X, 0, look.Z)
+    flat = flat.Magnitude > 0.01 and flat.Unit or Vector3.zero
+
+    local pos = npcPos - flat * farmDistance() + Vector3.new(0, farmHeight(), 0)
+    local lookTarget = Vector3.new(npcPos.X, pos.Y, npcPos.Z)
+
+    if (lookTarget - pos).Magnitude > 0.1 then
+        root.CFrame = CFrame.lookAt(pos, lookTarget)
+    else
+        -- exatamente embaixo do NPC: mantém a rotação atual
+        root.CFrame = CFrame.new(pos) * (root.CFrame - root.CFrame.Position)
+    end
+
     root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
 end)
 
-----------------------------------------------------------------
--- ➖ MINIMIZAR
-----------------------------------------------------------------
-local minimized = false
-
-title.MouseButton1Click:Connect(function()
-    minimized = not minimized
-
-    content.Visible = not minimized
-    wallpaper.Visible = hasWallpaper and not minimized
-    panel.Size = minimized and PANEL_MINI or PANEL_FULL
-
-    title.Text = minimized
-        and "👑 EQP CAØS SANTIX v6.0 [+]"
-        or "👑 EQP CAØS SANTIX v6.0 [-]"
-end)
-
-----------------------------------------------------------------
--- ✋ ARRASTAR NO CELULAR E PC
-----------------------------------------------------------------
-local dragging = false
-local dragStart, startPos
-
-title.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = panel.Position
-    end
-end)
-
-UIS.InputChanged:Connect(function(input)
-    if dragging and (
-        input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch
-    ) then
-        local delta = input.Position - dragStart
-        panel.Position = UDim2.new(
-            startPos.X.Scale, startPos.X.Offset + delta.X,
-            startPos.Y.Scale, startPos.Y.Offset + delta.Y
-        )
-    end
-end)
-
-UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = false
-    end
-end)
+-- Atravessa o chão enquanto o farm está ligado (noclip)
+RunService.Stepped:Connect(function()
+    if not farmEnabled then return end
