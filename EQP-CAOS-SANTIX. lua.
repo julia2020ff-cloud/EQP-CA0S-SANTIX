@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v6.6 DEBUG (mostra erro na tela)
+-- 🔧 EQP CAØS SANTIX v6.7 DEBUG (mostra erro na tela)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -27,7 +27,7 @@ if secs then task.delay(secs,function() g:Destroy() end) end
 end
 dbg("SANTIX: iniciando...",Color3.fromRGB(255,255,0),3)
 local ok,err=pcall(function()
--- 👑 EQP CAØS SANTIX v6.6 (compacto)
+-- 👑 EQP CAØS SANTIX v6.7 (compacto)
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
 local RS=game:GetService("RunService")
@@ -40,7 +40,7 @@ if old then old:Destroy() end
 -- ⚙️ CONFIG
 local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
 local WALLPAPER_TRANSPARENCY=0.5
-local FARM_HEIGHT,FARM_DISTANCE=-17,0
+local FARM_HEIGHT,FARM_DISTANCE=-10,0
 local CLICK_DELAY,ATTACK_HOLD=0.2,0.1
 local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
 local SLOT_POS={
@@ -81,7 +81,7 @@ new("UIStroke",{Color=ACC,Thickness=1.5},panel)
 local hasWp=WALLPAPER_ID~="rbxassetid://0"
 local wallpaper=new("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image=WALLPAPER_ID,ImageTransparency=WALLPAPER_TRANSPARENCY,ScaleType=Enum.ScaleType.Crop,ZIndex=0,Visible=hasWp},panel)
 round(wallpaper,12)
-local title=new("TextButton",{Size=UDim2.new(1,0,0,38),Text="👑 EQP CAØS SANTIX v6.6 [-]",Font=Enum.Font.GothamBold,TextSize=15,TextColor3=Color3.new(1,1,1),BackgroundTransparency=1},panel)
+local title=new("TextButton",{Size=UDim2.new(1,0,0,38),Text="👑 EQP CAØS SANTIX v6.7 [-]",Font=Enum.Font.GothamBold,TextSize=15,TextColor3=Color3.new(1,1,1),BackgroundTransparency=1},panel)
 local content=new("Frame",{Position=UDim2.fromOffset(0,38),Size=UDim2.new(1,0,1,-38),BackgroundTransparency=1},panel)
 
 local function btn(text,x,y,w,h,cb)
@@ -173,7 +173,6 @@ local function setMaster(v)
 master=v
 masterBtn.Text=v and "▶️ INICIAR: ON" or "▶️ INICIAR: OFF"
 masterBtn.BackgroundColor3=v and ON or OFF
-if v and bindButtons then pcall(bindButtons) end
 end
 masterBtn=btn("▶️ INICIAR: OFF",15,8,150,30,function()
 setMaster(not master)
@@ -562,7 +561,7 @@ mini=not mini
 content.Visible=not mini
 wallpaper.Visible=hasWp and not mini
 panel.Size=mini and MINI or FULL
-title.Text="👑 EQP CAØS SANTIX v6.6 "..(mini and "[+]" or "[-]")
+title.Text="👑 EQP CAØS SANTIX v6.7 "..(mini and "[+]" or "[-]")
 end)
 
 local drag,ds,sp=false,nil,nil
@@ -588,7 +587,7 @@ drag=false
 end
 end)
 
-print("[SANTIX] v6.6 carregado")
+print("[SANTIX] v6.7 carregado")
 -- FIM
 
 end)
