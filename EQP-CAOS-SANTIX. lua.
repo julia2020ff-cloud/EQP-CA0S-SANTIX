@@ -47,9 +47,11 @@ local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra super
 local SURFACE_DELAY=5 -- segundos de espera depois que o último NPC morre
 local PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
 local PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
-local PORTAL_WAIT=3 -- segundos esperando o jogo te levar pra sala nova
+local PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
+local OPEN_WORDS={"abrir","open","entrar","enter"} -- texto do botão que abre o portal (pode adicionar mais)
 local SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
 local SCOUT_MAX=10 -- máximo de passos avançando
+local FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de cada toque o script se ajusta sozinho)
 local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
 local SLOT_POS={
 attack=Vector2.new(0.875,0.739),
@@ -71,7 +73,7 @@ gui.Name="EQPCAOSSANTIX"
 gui.ResetOnSpawn=false
 gui.DisplayOrder=100
 gui.Parent=player:WaitForChild("PlayerGui")
-local FULL=UDim2.fromOffset(340,396)
+local FULL=UDim2.fromOffset(340,430)
 local MINI=UDim2.fromOffset(340,38)
 
 local function new(class,props,parent)
@@ -497,7 +499,8 @@ end
 -- 🌀 AUTO PORTAIS
 local autoPortal=false
 local portalState,portalT,scoutSteps=nil,0,0
-local portalMsg={search="🌀 procurando portal",wait="🌀 entrando no portal",scout="🧭 avançando p/ achar NPC"}
+local portalCand,promptTries,lastOpen=nil,0,-99
+local portalMsg={search="🌀 procurando portal",wait="🌀 abrindo o portal",scout="🧭 avançando p/ achar NPC"}
 local function nameMatch(t)
 t=string.lower(tostring(t or ""))
 for _,n in ipairs(PORTAL_NAMES) do
@@ -520,20 +523,28 @@ local list={}
 if not root then return list end
 local ch=player.Character
 for _,o in ipairs(workspace:GetDescendants()) do
-local part,prompt
+local part,prompt,named
 if o:IsA("ProximityPrompt") then
 local pp=o.Parent
-if pp and pp:IsA("BasePart") and (nameMatch(o.ObjectText) or nameMatch(o.ActionText) or ancMatch(pp)) then
+if pp and pp:IsA("BasePart") and o.Enabled then
 part,prompt=pp,o
+named=nameMatch(o.ObjectText) or nameMatch(o.ActionText) or ancMatch(pp)
 end
 elseif o:IsA("BasePart") and ancMatch(o) then
 part=o
+named=true
 end
 if part and not (ch and part:IsDescendantOf(ch)) then
 local m=part:FindFirstAncestorOfClass("Model")
 if not (m and m:FindFirstChildOfClass("Humanoid")) then
-local tier=(prompt or part:FindFirstChildOfClass("TouchInterest")) and 1 or 2
-table.insert(list,{part=part,prompt=prompt,tier=tier,dist=(root.Position-part.Position).Magnitude})
+local tier
+if prompt then tier=named and 1 or 2
+elseif part:FindFirstChildOfClass("TouchInterest") then tier=1
+else tier=3 end
+local d=(root.Position-part.Position).Magnitude
+if tier~=2 or d<=250 then
+table.insert(list,{part=part,prompt=prompt,tier=tier,dist=d})
+end
 end
 end
 end
@@ -543,12 +554,59 @@ return a.dist<b.dist
 end)
 return list
 end
+local function textMatch(t,words)
+for _,w in ipairs(words) do
+if string.find(t,w,1,true) then return true end
+end
+return false
+end
+-- procura na tela o botão "Abrir" (texto curto, visível)
+local function findOpenButton()
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if (o:IsA("TextButton") or o:IsA("TextLabel")) and not o:IsDescendantOf(gui) and visible(o) then
+local t=string.lower((string.gsub(o.Text,"<[^>]+>","")))
+if #t>0 and #t<=14 and textMatch(t,OPEN_WORDS) then
+local b=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton") or o
+if b.AbsoluteSize.X>0 then return b end
+end
+end
+end
+return nil
+end
+local function clickGui(o)
+if o:FindFirstAncestorOfClass("ScreenGui") then
+local c=o.AbsolutePosition+o.AbsoluteSize/2+GS:GetGuiInset()
+pressAt(c.X,c.Y,0.08,3)
+end
+if firesignal and o:IsA("GuiButton") then
+for _,sig in ipairs({"Activated","MouseButton1Click","MouseButton1Down","MouseButton1Up"}) do
+pcall(function() firesignal(o[sig]) end)
+end
+end
+print("[SANTIX] abrir clicado:",o:GetFullName())
+end
+-- aperta o botão de interação (a mãozinha) do portão
+local function firePrompt(p)
+pcall(function()
+p.HoldDuration=0
+p.RequiresLineOfSight=false
+end)
+if fireproximityprompt then
+pcall(fireproximityprompt,p)
+else
+pcall(function()
+p:InputHoldBegin()
+task.wait(0.1)
+p:InputHoldEnd()
+end)
+end
+end
 local function usePortal(c)
 local r=getRoot()
 if not r then return end
 r.CFrame=c.part.CFrame+Vector3.new(0,3,0)
 r.AssemblyLinearVelocity=Vector3.zero
-if c.prompt and fireproximityprompt then pcall(fireproximityprompt,c.prompt) end
+if c.prompt then firePrompt(c.prompt) end
 if firetouchinterest then
 pcall(function()
 firetouchinterest(r,c.part,0)
@@ -649,6 +707,187 @@ end
 statusLabel.Text=#l>0 and ("🔎 "..#l.." achado(s): "..l[1].part.Name) or "🔎 nenhum portal achado"
 end)
 
+-- 🔨 AUTO FORJA (toca quando o marcador passa pelo meio da zona laranja)
+local autoForge=false
+local forgeZone,forgeMark=nil,nil
+local forgePos=setmetatable({},{__mode="k"})
+local forgeLastX,forgeLastT,forgeLock,forgeScanT=nil,0,0,0
+local forgeHist={}
+local forgeLead=FORGE_LEAD
+local forgeWaitStop,forgeStill,forgeClickT,forgeClickVel=false,0,0,0
+local function isOrange(c) return c.R>0.8 and c.G>0.35 and c.G<0.7 and c.B<0.3 end
+local function isYellow(c) return c.R>0.85 and c.G>0.75 and c.B>0.35 and c.B<0.85 end
+local function yellowAround(o)
+local p=o.Parent
+for _=1,2 do
+if not p or p==player.PlayerGui then return false end
+if p:IsA("GuiObject") and isYellow(p.BackgroundColor3) then return true end
+for _,d in ipairs(p:GetDescendants()) do
+if d~=o and d:IsA("GuiObject") and d.Visible and d.BackgroundTransparency<0.5 and isYellow(d.BackgroundColor3) then return true end
+end
+p=p.Parent
+end
+return false
+end
+local function findForgeZone()
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiObject") and not o:IsDescendantOf(gui) and o.Visible and o.BackgroundTransparency<0.5
+and isOrange(o.BackgroundColor3)
+and o.AbsoluteSize.X>=15 and o.AbsoluteSize.X<=700 and o.AbsoluteSize.Y>=6 and o.AbsoluteSize.Y<=150
+and visible(o) and yellowAround(o) then
+return o
+end
+end
+return nil
+end
+-- o marcador é o elemento fino que se mexe perto da zona
+local function findMarker(z)
+if forgeMark and forgeMark.Parent and forgeMark.Visible then return forgeMark end
+local root=z
+for _=1,3 do
+local p=root.Parent
+if p and p~=player.PlayerGui and not p:IsA("ScreenGui") then root=p else break end
+end
+local best,bw=nil,math.huge
+for _,d in ipairs(root:GetDescendants()) do
+if d:IsA("GuiObject") and d~=z and d.Visible and d.AbsoluteSize.X>0 and d.AbsoluteSize.X<=80 then
+local x=d.AbsolutePosition.X
+local last=forgePos[d]
+forgePos[d]=x
+if last and math.abs(x-last)>1 and d.AbsoluteSize.X<bw then
+best=d
+bw=d.AbsoluteSize.X
+end
+end
+end
+if best then forgeMark=best end
+return forgeMark
+end
+local function forgeClick()
+local x,y=slotPos("attack")
+pressAt(x,y,0.03,4)
+statusLabel.Text="🔨 forja: toquei!"
+end
+RS.RenderStepped:Connect(function()
+if not autoForge then return end
+local now=os.clock()
+if not forgeZone or not forgeZone.Parent or not forgeZone.Visible or not visible(forgeZone) then
+forgeZone=nil
+if now-forgeScanT<0.3 then return end
+forgeScanT=now
+forgeZone=findForgeZone()
+forgeLastX=nil
+forgeHist={}
+if not forgeZone then return end
+end
+local mk=findMarker(forgeZone)
+if not mk then return end
+local mx=mk.AbsolutePosition.X+mk.AbsoluteSize.X/2
+local cx=forgeZone.AbsolutePosition.X+forgeZone.AbsoluteSize.X/2
+local W=workspace.CurrentCamera.ViewportSize.X
+if forgeLastX then
+local dt=now-forgeLastT
+if dt>0 then
+-- depois do toque: vê onde o marcador parou e ajusta o adianto sozinho
+if forgeWaitStop then
+if math.abs(mx-forgeLastX)<0.6 then forgeStill=forgeStill+1 else forgeStill=0 end
+if forgeStill>=6 then
+forgeWaitStop=false
+if math.abs(forgeClickVel)>W*0.05 then
+local err=mx-cx
+forgeLead=math.clamp(forgeLead+0.5*err/forgeClickVel,0,0.3)
+statusLabel.Text=string.format("🔨 erro %.0fpx | adianto %.0fms",err,forgeLead*1000)
+end
+elseif now-forgeClickT>1 then
+forgeWaitStop=false
+end
+end
+if math.abs(mx-forgeLastX)>0.06*W then
+forgeHist={}
+else
+table.insert(forgeHist,{now,mx})
+if #forgeHist>6 then table.remove(forgeHist,1) end
+local n=#forgeHist
+if n>=4 and not forgeWaitStop and now>forgeLock then
+-- velocidade medida agora (reta ajustada nas últimas posições): vale pra qualquer minério
+local st,sx,stt,stx=0,0,0,0
+for _,h in ipairs(forgeHist) do
+st=st+h[1]
+sx=sx+h[2]
+end
+local mt,mxx=st/n,sx/n
+for _,h in ipairs(forgeHist) do
+stt=stt+(h[1]-mt)^2
+stx=stx+(h[1]-mt)*(h[2]-mxx)
+end
+local vel=stt>0 and stx/stt or 0
+if math.abs(vel)>W*0.05 then
+local tt=(cx-mx)/vel
+if tt>=0 and tt<=forgeLead+dt*0.5 then
+forgeLock=now+1.2
+forgeClickT=now
+forgeClickVel=vel
+forgeWaitStop=true
+forgeStill=0
+task.spawn(forgeClick)
+end
+end
+end
+end
+end
+end
+forgeLastX,forgeLastT=mx,now
+end)
+
+local function showBox(lines)
+local g=Instance.new("ScreenGui")
+g.Name="SANTIXBOX"
+g.DisplayOrder=999
+g.ResetOnSpawn=false
+local b=Instance.new("TextButton")
+b.Size=UDim2.new(1,-20,0,300)
+b.Position=UDim2.new(0,10,0,50)
+b.BackgroundColor3=Color3.new(0,0,0)
+b.BackgroundTransparency=0.1
+b.TextColor3=Color3.new(1,1,1)
+b.TextSize=11
+b.TextWrapped=true
+b.TextXAlignment=Enum.TextXAlignment.Left
+b.TextYAlignment=Enum.TextYAlignment.Top
+b.Text=table.concat(lines,"\n").."\n\n(toque aqui pra fechar)"
+b.Parent=g
+b.MouseButton1Click:Connect(function() g:Destroy() end)
+local ok=pcall(function() g.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
+if not ok or not g.Parent then g.Parent=player:WaitForChild("PlayerGui") end
+end
+
+local forgeBtn
+forgeBtn=btn("🔨 AUTO FORJA: OFF",15,356,150,28,function()
+autoForge=not autoForge
+forgeZone,forgeMark,forgeLastX=nil,nil,nil
+forgeHist={}
+forgeWaitStop=false
+forgeLead=FORGE_LEAD
+forgeBtn.Text=autoForge and "🔨 AUTO FORJA: ON" or "🔨 AUTO FORJA: OFF"
+forgeBtn.BackgroundColor3=autoForge and ON or OFF
+end)
+btn("🔎 LISTAR FORJA",175,356,150,28,function()
+local lines={}
+local z=findForgeZone()
+lines[1]=z and ("ZONA: "..z:GetFullName()) or "ZONA: não achei (abra a barra da forja e tente de novo)"
+lines[2]=forgeMark and ("MARCADOR: "..forgeMark:GetFullName()) or "MARCADOR: ainda não vi nada se mexendo"
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if #lines>=24 then break end
+if o:IsA("GuiObject") and not o:IsDescendantOf(gui) and o.Visible and o.AbsoluteSize.Y>=6 and o.AbsoluteSize.Y<=150
+and o.AbsoluteSize.X>=15 and o.BackgroundTransparency<0.5
+and (isOrange(o.BackgroundColor3) or isYellow(o.BackgroundColor3)) then
+local c=o.BackgroundColor3
+table.insert(lines,string.format("%.0f,%.0f,%.0f  %.0fx%.0f  %s",c.R*255,c.G*255,c.B*255,o.AbsoluteSize.X,o.AbsoluteSize.Y,o:GetFullName()))
+end
+end
+showBox(lines)
+end)
+
 task.spawn(function()
 local last
 while gui.Parent do
@@ -699,12 +938,26 @@ elseif portalState=="search" then
 local l=scanPortals()
 if l[1] then
 usePortal(l[1])
+portalCand=l[1]
+promptTries=0
+lastOpen=-99
 portalState="wait"
 portalT=os.clock()
 elseif os.clock()-portalT>PORTAL_SEARCH_TIME then
 portalState=nil
 end
 elseif portalState=="wait" then
+if portalCand and portalCand.prompt and promptTries<2 then
+promptTries=promptTries+1
+firePrompt(portalCand.prompt)
+portalT=os.clock()
+end
+local ob=findOpenButton()
+if ob and os.clock()-lastOpen>2 then
+lastOpen=os.clock()
+clickGui(ob)
+portalT=os.clock()
+end
 if os.clock()-portalT>=PORTAL_WAIT then
 portalState="scout"
 scoutSteps=0
