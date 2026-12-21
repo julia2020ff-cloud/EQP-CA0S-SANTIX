@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.9 (farm não segue mais NPC afundado + anti queda)
+-- 🔧 EQP CAØS SANTIX v7.12 (ZERAR VIDA forte: 3 camadas + dano por toque)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -108,7 +108,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.9</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.12</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -1020,8 +1020,8 @@ end
 
 do
 -- 💀 ABA AURA: KILL AURA (derruba/mata NPCs perto) + PUXAR NPCs pra cima de você
-local AURA={kill=false,pull=false,zero=false,god=false,mode=1,anchor=nil}
-local ONLY_OWNED=false -- true = só mexe em NPC que você controla (desligado por padrão: igual à v7.5)
+local AURA={kill=false,pull=false,zero=false,god=false,hover=true,mode=1,anchor=nil}
+local ONLY_OWNED=true -- v7.10: LIGADO por padrão. NPC que você não controla só some do SEU lado, continua vivo no servidor e te bate invisível. Botão 🎯 na aba AURA liga/desliga.
 local AURA_MODES={"DERRUBAR","VOID"}
 local npcCache,npcCacheT={},0
 local function listNPCs()
@@ -1102,12 +1102,30 @@ zeroBtn.Text=AURA.zero and "💥 ZERAR VIDA: ON" or "💥 ZERAR VIDA: OFF"
 zeroBtn.BackgroundColor3=AURA.zero and ON or OFF
 if AURA.zero then takeOwnership() end
 end)
-label("DERRUBAR / VOID: joga o NPC reto lá pro fundo do mapa (só os que você controla).",0,164,370,20,Color3.fromRGB(190,175,230),12)
-label("PUXAR: junta os NPCs em cima de você (use com o farm no -9).",0,184,370,20,Color3.fromRGB(190,175,230),12)
-label("Só funciona nos NPCs que você controla (veja abaixo).",0,244,370,20,Color3.fromRGB(255,200,120),12)
-label("ZERAR VIDA: zera a vida dos NPCs vivos no raio (sem mover eles).",0,204,370,20,Color3.fromRGB(190,175,230),12)
-label("INVENCÍVEL: vida sempre cheia + afasta NPC seu da distância segura.",0,224,370,20,Color3.fromRGB(190,175,230),12)
-local diag=label("👑 controle: medindo...",0,266,370,20,Color3.fromRGB(150,255,200),12)
+local ownBtn,dormBtn
+ownBtn=btn(ONLY_OWNED and "🎯 SÓ NPC MEU: ON" or "🎯 SÓ NPC MEU: OFF",0,160,175,32,function()
+ONLY_OWNED=not ONLY_OWNED
+ownBtn.Text=ONLY_OWNED and "🎯 SÓ NPC MEU: ON" or "🎯 SÓ NPC MEU: OFF"
+ownBtn.BackgroundColor3=ONLY_OWNED and ON or OFF
+end)
+ownBtn.BackgroundColor3=ONLY_OWNED and ON or OFF
+dormBtn=btn(SKIP_DORMANT and "💤 SÓ NASCIDOS: ON" or "💤 SÓ NASCIDOS: OFF",RX,160,175,32,function()
+SKIP_DORMANT=not SKIP_DORMANT
+dormBtn.Text=SKIP_DORMANT and "💤 SÓ NASCIDOS: ON" or "💤 SÓ NASCIDOS: OFF"
+dormBtn.BackgroundColor3=SKIP_DORMANT and ON or OFF
+end)
+dormBtn.BackgroundColor3=SKIP_DORMANT and ON or OFF
+local hoverBtn,hoverBox
+hoverBox=box("🪽 Altura no ar (studs)","35",0,200,175,32)
+hoverBtn=btn(AURA.hover and "🪽 PLANAR: ON" or "🪽 PLANAR: OFF",RX,200,175,32,function()
+AURA.hover=not AURA.hover
+hoverBtn.Text=AURA.hover and "🪽 PLANAR: ON" or "🪽 PLANAR: OFF"
+hoverBtn.BackgroundColor3=AURA.hover and ON or OFF
+if AURA.hover then takeOwnership() end
+end)
+hoverBtn.BackgroundColor3=AURA.hover and ON or OFF
+label("Aura ON + PLANAR ON: você sobe, o NPC vai a -999.",0,240,370,20,Color3.fromRGB(255,200,120),12)
+local diag=label("👑 controle: medindo...",0,262,370,20,Color3.fromRGB(150,255,200),12)
 
 -- ☠️ KILL AURA v7.5: roda em Heartbeat + Stepped, não depende da vida do NPC (antes ela parava
 -- no 2º frame porque zerava a vida e o próprio filtro "Health>0" tirava o NPC da lista)
@@ -1122,15 +1140,26 @@ if type(fy)~="number" or fy~=fy or fy<-1e5 then fy=-1000 end
 return fy-200
 end
 local noCol=setmetatable({},{__mode="k"})
+local sinkXZ=setmetatable({},{__mode="k"})
+local gref,grefT=nil,0
+local function groundRef(root)
+if os.clock()-grefT>1 then
+grefT=os.clock()
+local g=findGround(root.Position+Vector3.new(0,60,0),nil)
+if g then gref=g end
+end
+return gref or root.Position.Y
+end
 local function killStep()
 if not AURA.kill then return end
 local root=getRoot()
 if not root then return end
 local rad=tonumber(radBox.Text) or 150
-local vy=voidY()
+-- v7.11: destino = 999 studs ABAIXO DO CHÃO (ou abaixo da altura onde o jogo destrói peças, o que for mais fundo)
+local deep=math.min(groundRef(root)-999,voidY())
 for _,e in ipairs(listNPCs()) do
 local r=e.r
-if r.Parent and r.Position.Y>vy+60 and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) and owned(r) then
+if r.Parent and r.Position.Y>deep+60 and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) and owned(r) then
 pcall(function()
 r.Anchored=false
 if not noCol[e.m] then
@@ -1139,13 +1168,17 @@ for _,p in ipairs(e.m:GetDescendants()) do
 if p:IsA("BasePart") then p.CanCollide=false end
 end
 end
--- v7.8: NÃO zera mais a vida aqui (isso desmontava o NPC e as peças voavam pro lado).
--- Move o modelo inteiro com X e Z travados: só desce, reto, até o fundo.
 local piv=e.m:GetPivot()
 if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end
+-- X/Z travados no ponto onde ele estava quando começou a afundar (nada de ir pro lado)
+local xz=sinkXZ[e.m]
+if not xz or r.Position.Y>sunkSet[e.m] then
+xz=Vector2.new(piv.Position.X,piv.Position.Z)
+sinkXZ[e.m]=xz
+end
 local y
-if AURA.mode==1 then y=math.max(piv.Position.Y-80,vy) else y=vy end
-e.m:PivotTo(CFrame.new(piv.Position.X,y,piv.Position.Z)*(piv-piv.Position))
+if AURA.mode==1 then y=math.max(piv.Position.Y-80,deep) else y=deep end
+e.m:PivotTo(CFrame.new(xz.X,y,xz.Y)*(piv-piv.Position))
 r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
 r.AssemblyAngularVelocity=Vector3.zero
 end)
@@ -1154,6 +1187,25 @@ end
 end
 RS.Heartbeat:Connect(killStep)
 RS.Stepped:Connect(killStep)
+
+-- 🪽 PLANAR v7.11: com a kill aura ligada, você fica parado NO AR a "altura" studs acima do chão (X/Z livres pra andar),
+-- longe do alcance do corpo-a-corpo, enquanto a aura manda os NPCs pro fundo.
+local hoverRef,hoverY=nil,nil
+RS.Heartbeat:Connect(function()
+if not (AURA.kill and AURA.hover) then hoverRef=nil hoverY=nil return end
+local root=getRoot()
+if not root then return end
+local H=math.max(tonumber(hoverBox.Text) or 35,5)
+local p=root.Position
+if not hoverRef or (Vector2.new(p.X,p.Z)-hoverRef).Magnitude>30 then
+hoverRef=Vector2.new(p.X,p.Z)
+local g=findGround(p+Vector3.new(0,60,0),nil)
+if not g then g=hoverY and (hoverY-H) or p.Y end
+hoverY=g+H
+end
+root.CFrame=CFrame.new(p.X,hoverY,p.Z)*(root.CFrame-root.CFrame.Position)
+root.AssemblyLinearVelocity=Vector3.zero
+end)
 
 -- 🛟 ANTI QUEDA v7.9: se o SEU personagem passar da altura em que o jogo destrói peças (ex.: o farm te levou junto
 -- com um NPC afundado), você volta pro último ponto seguro em vez de morrer.
@@ -1208,27 +1260,84 @@ end
 RS.Heartbeat:Connect(godStep)
 RS.Stepped:Connect(godStep)
 
--- 💥 ZERAR VIDA v7.6: mantém a vida dos NPCs vivos no raio em 0 (refaz se o jogo curar)
+-- 💥 ZERAR VIDA FORTE v7.12: roda em 3 momentos por frame e usa 3 camadas:
+--  1) zera a vida (e mantém zerada se o jogo curar) -> vale no seu lado / em jogos que confiam no cliente
+--  2) DANO POR TOQUE: encosta a arma que você está segurando (Handle) nos NPCs do raio com firetouchinterest.
+--     É o único jeito daqui que gera dano REAL no servidor em jogos de espada/arma por toque (precisa do executor ter firetouchinterest e de uma Tool equipada)
+--  3) NPC que você controla: se a vida chegou a 0 e ele ainda está de pé, manda pro fundo (a queda mata de verdade)
+local touchT,equipT=0,0
 local function zeroStep()
 if not AURA.zero then return end
+local ch=player.Character
 local root=getRoot()
-if not root then return end
+if not root or not ch then return end
 local rad=tonumber(radBox.Text) or 150
+local now=os.clock()
+-- arma na mão
+local handle
+if firetouchinterest then
+local tool=ch:FindFirstChildOfClass("Tool")
+if not tool and now-equipT>1 then
+equipT=now
+local hum=ch:FindFirstChildOfClass("Humanoid")
+local bp=player:FindFirstChildOfClass("Backpack")
+local t=bp and bp:FindFirstChildOfClass("Tool")
+if hum and t then pcall(function() hum:EquipTool(t) end) end
+end
+if tool then
+handle=tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true)
+end
+end
+local doTouch=handle and now-touchT>0.1
+if doTouch then touchT=now end
+local near={}
 for _,e in ipairs(listNPCs()) do
 local r=e.r
-if r.Parent and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) then
+if r.Parent and not dormant(e.m,r) then
+local d=(r.Position-root.Position).Magnitude
+if d<=rad then table.insert(near,{e=e,d=d}) end
+end
+end
+table.sort(near,function(x,y) return x.d<y.d end)
+local touched=0
+for _,it in ipairs(near) do
+local e=it.e
+local r,h=e.r,e.h
 pcall(function()
-local h=e.h
+-- camada 1: vida
 if h.Health>0 then
 h.Health=0
 h:TakeDamage(math.max(h.MaxHealth,1)*10)
 pcall(function() h:ChangeState(Enum.HumanoidStateType.Dead) end)
 end
 end)
+-- camada 2: dano por toque (até 8 NPCs mais próximos por rodada)
+if doTouch and touched<8 then
+touched=touched+1
+pcall(function()
+firetouchinterest(handle,r,0)
+firetouchinterest(handle,r,1)
+local head=e.m:FindFirstChild("Head")
+if head and head:IsA("BasePart") then
+firetouchinterest(handle,head,0)
+firetouchinterest(handle,head,1)
+end
+end)
+end
+-- camada 3: NPC seu e ainda de pé -> manda pro fundo
+if r.Position.Y>-400 and owned(r) and h.Health<=0 then
+pcall(function()
+local piv=e.m:GetPivot()
+if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end
+e.m:PivotTo(CFrame.new(piv.Position.X,groundRef(root)-999,piv.Position.Z)*(piv-piv.Position))
+r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
+end)
 end
 end
 end
 RS.Heartbeat:Connect(zeroStep)
+RS.Stepped:Connect(zeroStep)
+RS.RenderStepped:Connect(zeroStep)
 
 -- 👑 mantém o controle e mostra quantos NPCs perto você realmente controla / quantos estão ancorados
 task.spawn(function()
@@ -1715,6 +1824,7 @@ end)
 -- 📌 fixa no -9 do chão (com alvo segue o NPC; sem alvo fica parado onde estava)
 RS.Heartbeat:Connect(function()
 if not farm then holdPos=nil return end
+if AURA.kill and AURA.hover then return end
 local root=getRoot()
 if not root then return end
 if not target then
@@ -1775,6 +1885,7 @@ end)
 
 RS.Stepped:Connect(function()
 if not farm or (not target and not holdPos) then return end
+if AURA.kill and AURA.hover then return end
 local ch=player.Character
 if not ch then return end
 if holdPos then
@@ -2324,7 +2435,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.9 carregado")
+print("[SANTIX] v7.12 carregado")
 -- FIM
 
 end)
