@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.8 (aura joga NPC pro fundo + ZERAR VIDA + INVENCÍVEL)
+-- 🔧 EQP CAØS SANTIX v7.9 (farm não segue mais NPC afundado + anti queda)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -108,7 +108,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.8</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.9</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -952,6 +952,8 @@ print("[SANTIX] portal usado:",c.part:GetFullName())
 end
 
 -- 💤 v7.6: NPC "dormindo" = ainda não nasceu (raiz ancorada ou nenhuma parte visível). Não adianta bater nele.
+-- v7.9: NPCs que a aura já jogou pro fundo (guarda o Y limite: abaixo dele = afundado)
+local sunkSet=setmetatable({},{__mode="k"})
 local SKIP_DORMANT=false -- true = ignora NPC que ainda não nasceu (desligado por padrão: era o que quebrava a aura/puxar)
 local visCache=setmetatable({},{__mode="k"})
 local function hasVisible(m)
@@ -988,7 +990,8 @@ and not (ch and m:IsDescendantOf(ch))
 and not Players:GetPlayerFromCharacter(m) then
 seen[m]=true
 local r=npcRootOf(m)
-if r and not dormant(m,r) then
+local lim=sunkSet[m]
+if r and not dormant(m,r) and not (lim and r.Position.Y<lim) then
 count=count+1
 local d=(root.Position-r.Position).Magnitude
 if d<bd then
@@ -1139,6 +1142,7 @@ end
 -- v7.8: NÃO zera mais a vida aqui (isso desmontava o NPC e as peças voavam pro lado).
 -- Move o modelo inteiro com X e Z travados: só desce, reto, até o fundo.
 local piv=e.m:GetPivot()
+if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end
 local y
 if AURA.mode==1 then y=math.max(piv.Position.Y-80,vy) else y=vy end
 e.m:PivotTo(CFrame.new(piv.Position.X,y,piv.Position.Z)*(piv-piv.Position))
@@ -1150,6 +1154,24 @@ end
 end
 RS.Heartbeat:Connect(killStep)
 RS.Stepped:Connect(killStep)
+
+-- 🛟 ANTI QUEDA v7.9: se o SEU personagem passar da altura em que o jogo destrói peças (ex.: o farm te levou junto
+-- com um NPC afundado), você volta pro último ponto seguro em vez de morrer.
+do
+local lastSafe=nil
+RS.Heartbeat:Connect(function()
+local root=getRoot()
+if not root then lastSafe=nil return end
+local fy=workspace.FallenPartsDestroyHeight
+if type(fy)~="number" or fy~=fy or fy<-1e5 then fy=-1000 end
+if root.Position.Y>fy+60 then
+lastSafe=root.CFrame
+elseif lastSafe then
+root.CFrame=lastSafe
+root.AssemblyLinearVelocity=Vector3.zero
+end
+end)
+end
 
 -- 👹 INVENCÍVEL v7.8: (1) mantém a SUA vida cheia e bloqueia o estado de morte no seu lado;
 -- (2) se "distância segura" > 0, NPC que você controla não chega mais perto que isso (eles continuam te vendo, mas não alcançam).
@@ -1571,7 +1593,7 @@ local last
 while gui.Parent do
 if farm then
 local hum=target and target:FindFirstChildOfClass("Humanoid")
-if not target or not target.Parent or not hum or hum.Health<=0 or not npcRootOf(target) then
+if not target or not target.Parent or not hum or hum.Health<=0 or not npcRootOf(target) or (sunkSet[target] and npcRootOf(target).Position.Y<sunkSet[target]) then
 target,enemies=findTarget()
 end
 if target then
@@ -2302,7 +2324,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.8 carregado")
+print("[SANTIX] v7.9 carregado")
 -- FIM
 
 end)
