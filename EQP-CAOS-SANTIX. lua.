@@ -37,12 +37,15 @@ end
 
 -- 📚 despeja uma tabela do jogo (profundidade e tamanho limitados)
 local function dump(tbl,depth,maxn,ind,out,st)
+local total=0
+for _ in pairs(tbl) do total=total+1 end
+local nextn=math.max(6,math.floor(maxn/3))
 local n=0
 for k,v in pairs(tbl) do
 if st.n>st.max then return end
 n=n+1
 if n>maxn then
-out[#out+1]=ind.."... (mais itens)"
+out[#out+1]=ind.."... (+"..(total-maxn).." itens)"
 return
 end
 local line
@@ -50,7 +53,7 @@ if typeof(v)=="table" and depth>1 then
 line=ind..tostring(k)..":"
 out[#out+1]=line
 st.n=st.n+#line
-dump(v,depth-1,maxn,ind.."  ",out,st)
+dump(v,depth-1,nextn,ind.."  ",out,st)
 else
 line=ind..tostring(k).." = "..fmt(v)
 out[#out+1]=line
@@ -131,6 +134,35 @@ end
 return "DADOS ("..mods.." módulos):\n"..table.concat(out,"\n")
 end
 
+-- ⭐ grupos por tema (nomes reais dos módulos deste jogo)
+local GROUPS={
+{"💎 ITENS",{"Items","RarityTiers","MaterialUtil","ItemsIndexUtil","ItemUtil"}},
+{"⚔️ EQUIP",{"EquipmentData","EquipmentConst","ForgeUtil","ForgeLevelWeight","EnchantmentUtil","FortifyUtil","WeaponUtil","UnForgeUtil"}},
+{"🧬 RAÇA/PET",{"RaceUtil","RollingUtil","PetsUtil","PetsHatchUtil","PetsExpeditionUtil","PetsUpgradeUtil","PetsFortifyUtil"}},
+{"🏰 MASM/MISS",{"WorldUtil","WorldDiffCardUtil","LevelUtil","AttributeUpgradeUtil","DailyQuestUtil","TaskUtil","AchievementUtil","SevenDailyUtil","CodesUtil","LootServiceUtil","LuckyBoxUtil","TrialUtil"}}}
+local function actGroup(names)
+local want={}
+for _,n in ipairs(names) do want[string.lower(n)]=true end
+local per=math.floor(30000/#names)
+local out={}
+local found=0
+for _,d in ipairs(RepS:GetDescendants()) do
+if d:IsA("ModuleScript") and want[string.lower(d.Name)] then
+found=found+1
+out[#out+1]="== "..shortPath(d)
+local ok,res=pcall(require,d)
+local st={n=0,max=per}
+if ok and type(res)=="table" then
+dump(res,4,40,"  ",out,st)
+else
+out[#out+1]="  (não deu pra ler: "..tostring(ok and typeof(res) or res)..")"
+end
+end
+end
+if found==0 then return "Nenhum desses módulos foi encontrado." end
+return "GRUPO ("..found.." módulos):\n"..table.concat(out,"\n")
+end
+
 -- 🧾 tudo junto: info do jogo + árvore + remotes + dados (um copiar só)
 local function actAll()
 local head="JOGO: PlaceId="..tostring(game.PlaceId).." GameId="..tostring(game.GameId)
@@ -153,7 +185,7 @@ end
 
 button("❌",0.88,0,0.12,function() gui:Destroy() end)
 
-local scroll=mk("ScrollingFrame",{Size=UDim2.new(1,-16,1,-122),Position=UDim2.fromOffset(8,112),BackgroundColor3=Color3.fromRGB(8,8,12),BorderSizePixel=0,ScrollBarThickness=6,CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},panel)
+local scroll=mk("ScrollingFrame",{Size=UDim2.new(1,-16,1,-162),Position=UDim2.fromOffset(8,152),BackgroundColor3=Color3.fromRGB(8,8,12),BorderSizePixel=0,ScrollBarThickness=6,CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},panel)
 mk("UICorner",{CornerRadius=UDim.new(0,8)},scroll)
 out_label=mk("TextLabel",{Size=UDim2.new(1,-10,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Text="Toque em um botão acima.",Font=Enum.Font.Code,TextSize=12,TextColor3=Color3.fromRGB(220,220,230),TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},scroll)
 
@@ -167,17 +199,24 @@ end
 scroll.CanvasPosition=Vector2.new(0,0)
 end
 
-local search=mk("TextBox",{Size=UDim2.new(1,-16,0,32),Position=UDim2.fromOffset(8,74),PlaceholderText="palavra do módulo (ex: ore, pet, race) — vazio = todas",Text="",Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.new(1,1,1),PlaceholderColor3=Color3.fromRGB(160,160,170),BackgroundColor3=Color3.fromRGB(35,35,50),ClearTextOnFocus=false},panel)
+local search=mk("TextBox",{Size=UDim2.new(1,-16,0,32),Position=UDim2.fromOffset(8,112),PlaceholderText="palavra do módulo (ex: ore, pet, race) — vazio = todas",Text="",Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.new(1,1,1),PlaceholderColor3=Color3.fromRGB(160,160,170),BackgroundColor3=Color3.fromRGB(35,35,50),ClearTextOnFocus=false},panel)
 mk("UICorner",{CornerRadius=UDim.new(0,8)},search)
 
-button("🌳 ÁRVORE",0,36,0.2,function() show(actTree()) end)
-button("📡 REMOTES",0.2,36,0.2,function() show(actRemotes()) end)
-button("📦 DADOS",0.4,36,0.2,function()
+for i,g in ipairs(GROUPS) do
+button(g[1],(i-1)*0.2,36,0.2,function()
+show("lendo "..g[1].."...")
+task.wait()
+show(actGroup(g[2]))
+end)
+end
+button("🌳 ÁRVORE",0,74,0.25,function() show(actTree()) end)
+button("📡 REMOTES",0.25,74,0.25,function() show(actRemotes()) end)
+button("📦 DADOS",0.5,74,0.25,function()
 show("lendo...")
 task.wait()
 show(actData(search.Text))
 end)
-button("🧾 TUDO",0.6,36,0.2,function()
+button("🧾 TUDO",0.75,74,0.25,function()
 show("lendo tudo, aguarde...")
 task.wait()
 show(actAll())
