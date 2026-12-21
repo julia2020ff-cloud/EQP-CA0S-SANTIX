@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.12 (ZERAR VIDA forte: 3 camadas + dano por toque)
+-- 🔧 EQP CAØS SANTIX v7.13 (kill aura = a da v7.8 que matava o boss + proteções pra você não ir junto)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -108,7 +108,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.12</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.13</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -790,6 +790,7 @@ local target,enemies,farm,lastPos=nil,0,false,nil
 local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
+local lastGoodY=nil -- v7.13: última altura segura do farm
 local gCand,gCandN,gTgt=nil,0,nil -- chão "firme": ignora saltos rápidos causados por efeitos
 local holdPos=nil
 local groundTarget,lastGT=nil,0
@@ -1020,8 +1021,8 @@ end
 
 do
 -- 💀 ABA AURA: KILL AURA (derruba/mata NPCs perto) + PUXAR NPCs pra cima de você
-local AURA={kill=false,pull=false,zero=false,god=false,hover=true,mode=1,anchor=nil}
-local ONLY_OWNED=true -- v7.10: LIGADO por padrão. NPC que você não controla só some do SEU lado, continua vivo no servidor e te bate invisível. Botão 🎯 na aba AURA liga/desliga.
+local AURA={kill=false,pull=false,zero=false,god=false,hover=false,mode=1,anchor=nil}
+local ONLY_OWNED=false -- v7.13: desligado de novo (como na v7.8, que matava o boss). v7.10 era: LIGADO por padrão. NPC que você não controla só some do SEU lado, continua vivo no servidor e te bate invisível. Botão 🎯 na aba AURA liga/desliga.
 local AURA_MODES={"DERRUBAR","VOID"}
 local npcCache,npcCacheT={},0
 local function listNPCs()
@@ -1124,7 +1125,7 @@ hoverBtn.BackgroundColor3=AURA.hover and ON or OFF
 if AURA.hover then takeOwnership() end
 end)
 hoverBtn.BackgroundColor3=AURA.hover and ON or OFF
-label("Aura ON + PLANAR ON: você sobe, o NPC vai a -999.",0,240,370,20,Color3.fromRGB(255,200,120),12)
+label("PLANAR (opcional): fica no ar enquanto a aura derruba.",0,240,370,20,Color3.fromRGB(255,200,120),12)
 local diag=label("👑 controle: medindo...",0,262,370,20,Color3.fromRGB(150,255,200),12)
 
 -- ☠️ KILL AURA v7.5: roda em Heartbeat + Stepped, não depende da vida do NPC (antes ela parava
@@ -1155,11 +1156,10 @@ if not AURA.kill then return end
 local root=getRoot()
 if not root then return end
 local rad=tonumber(radBox.Text) or 150
--- v7.11: destino = 999 studs ABAIXO DO CHÃO (ou abaixo da altura onde o jogo destrói peças, o que for mais fundo)
-local deep=math.min(groundRef(root)-999,voidY())
+local vy=voidY()
 for _,e in ipairs(listNPCs()) do
 local r=e.r
-if r.Parent and r.Position.Y>deep+60 and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) and owned(r) then
+if r.Parent and r.Position.Y>vy+60 and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) and owned(r) then
 pcall(function()
 r.Anchored=false
 if not noCol[e.m] then
@@ -1168,17 +1168,12 @@ for _,p in ipairs(e.m:GetDescendants()) do
 if p:IsA("BasePart") then p.CanCollide=false end
 end
 end
+-- igual à v7.8: move o modelo inteiro reto pra baixo, sem zerar a vida (não desmonta o NPC)
 local piv=e.m:GetPivot()
-if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end
--- X/Z travados no ponto onde ele estava quando começou a afundar (nada de ir pro lado)
-local xz=sinkXZ[e.m]
-if not xz or r.Position.Y>sunkSet[e.m] then
-xz=Vector2.new(piv.Position.X,piv.Position.Z)
-sinkXZ[e.m]=xz
-end
+if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end -- avisa o farm pra NÃO seguir ele pro fundo
 local y
-if AURA.mode==1 then y=math.max(piv.Position.Y-80,deep) else y=deep end
-e.m:PivotTo(CFrame.new(xz.X,y,xz.Y)*(piv-piv.Position))
+if AURA.mode==1 then y=math.max(piv.Position.Y-80,vy) else y=vy end
+e.m:PivotTo(CFrame.new(piv.Position.X,y,piv.Position.Z)*(piv-piv.Position))
 r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
 r.AssemblyAngularVelocity=Vector3.zero
 end)
@@ -1864,6 +1859,9 @@ if flat.Magnitude>0.01 then flat=flat.Unit else flat=Vector3.zero end
 local dist=tonumber(fdBox.Text) or FARM_DISTANCE
 local height=tonumber(fhBox.Text) or FARM_HEIGHT
 local by=groundY or np.Y
+local fy=workspace.FallenPartsDestroyHeight
+if type(fy)~="number" or fy~=fy or fy<-1e5 then fy=-1000 end
+if by<fy+150 then by=lastGoodY or root.Position.Y else lastGoodY=by end
 local pos=Vector3.new(np.X,by,np.Z)-flat*dist+Vector3.new(0,height,0)
 local lt=Vector3.new(np.X,pos.Y,np.Z)
 if (lt-pos).Magnitude>0.1 then
@@ -2435,7 +2433,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.12 carregado")
+print("[SANTIX] v7.13 carregado")
 -- FIM
 
 end)
