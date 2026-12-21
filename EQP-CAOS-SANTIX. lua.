@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.13 (kill aura = a da v7.8 que matava o boss + proteções pra você não ir junto)
+-- 🔧 EQP CAØS SANTIX v7.14 (para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -42,12 +42,19 @@ local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
 local WALLPAPER_TRANSPARENCY=0.5
 local FARM_HEIGHT,FARM_DISTANCE=-9,0
 local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
+-- 🛑 v7.14: com o FARM ligado, o auto clique e as habilidades PARAM quando não há NPC (depois de 1s) e voltam sozinhos quando um NPC aparece
+local PAUSE_WHEN_NO_NPC=true
+local GATE={farm=false,hasTarget=false,lastT=os.clock()}
+local function combatAllowed()
+if not PAUSE_WHEN_NO_NPC or not GATE.farm then return true end
+return GATE.hasTarget or (os.clock()-GATE.lastT)<1
+end
 local SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
 local EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
 local FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
 local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
 local SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
-local SEARCH_MAX=12 -- passos andando em espiral pra carregar NPC distante (1 passo a cada 0.5s)
+local SEARCH_MAX=0 -- v7.14: 0 = NÃO anda em espiral (era o que fazia o personagem ficar rodando). Quer a busca de volta? coloque 12.
 local SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
 local PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
 local PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
@@ -108,7 +115,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.13</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.14</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -544,7 +551,7 @@ local forgeActive=false
 -- ⚔️ AUTO CLIQUE (sem parar; no celular usa um toque próprio, então as habilidades não travam o ataque)
 task.spawn(function()
 while gui.Parent do
-if slots.attack.on and not forgeActive and SPEED_MODE=="normal" then
+if slots.attack.on and not forgeActive and SPEED_MODE=="normal" and combatAllowed() then
 if bindAttack and not slots.attack.pos and not (slots.attack.at and slots.attack.at.Parent) and os.clock()-lastAB>10 then
 lastAB=os.clock()
 pcall(bindAttack)
@@ -569,7 +576,7 @@ task.spawn(function()
 local acc,lastReal=0,0
 while gui.Parent do
 local dt=RS.Heartbeat:Wait()
-if slots.attack.on and not forgeActive and SPEED_MODE=="extremo" then
+if slots.attack.on and not forgeActive and SPEED_MODE=="extremo" and combatAllowed() then
 if bindAttack and not slots.attack.pos and not (slots.attack.at and slots.attack.at.Parent) and os.clock()-lastAB>10 then
 lastAB=os.clock()
 pcall(bindAttack)
@@ -591,7 +598,7 @@ end)
 -- 🔥 HABILIDADES (todas juntas, na mesma hora)
 task.spawn(function()
 while gui.Parent do
-if master and not forgeActive then
+if master and not forgeActive and combatAllowed() then
 for _,k in ipairs({"skill3","skill2","skill1"}) do
 if slots[k].on then
 locked(k)
@@ -1816,6 +1823,12 @@ task.wait(0.5)
 end
 end)
 
+RS.Heartbeat:Connect(function()
+GATE.farm=farm
+GATE.hasTarget=(target~=nil)
+if target~=nil then GATE.lastT=os.clock() end
+end)
+
 -- 📌 fixa no -9 do chão (com alvo segue o NPC; sem alvo fica parado onde estava)
 RS.Heartbeat:Connect(function()
 if not farm then holdPos=nil return end
@@ -1827,14 +1840,16 @@ if holdPos then
 root.CFrame=holdPos
 root.AssemblyLinearVelocity=Vector3.zero
 root.AssemblyAngularVelocity=Vector3.zero
-elseif not portalState and root.AssemblyLinearVelocity.Y<-60 then
-holdPos=root.CFrame
+elseif not portalState then
+holdPos=root.CFrame -- v7.14: trava exatamente onde parou
 root.AssemblyLinearVelocity=Vector3.zero
+root.AssemblyAngularVelocity=Vector3.zero
 end
 return
 end
 local nr=npcRootOf(target)
 if not nr then return end
+holdPos=nil -- v7.14: apareceu NPC, solta a trava
 local np=nr.Position
 lastPos=np
 lastModel=target
@@ -2433,7 +2448,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.13 carregado")
+print("[SANTIX] v7.14 carregado")
 -- FIM
 
 end)
