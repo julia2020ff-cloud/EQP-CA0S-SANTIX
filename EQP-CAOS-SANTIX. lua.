@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.14 (para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
+-- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -115,7 +115,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.14</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.15</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -798,6 +798,7 @@ local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
 local lastGoodY=nil -- v7.13: última altura segura do farm
+local AURA={kill=false,pull=false,zero=false,god=false,hover=false,mode=1,anchor=nil} -- v7.15: declarada AQUI (fora do bloco da aba AURA) pra o farm enxergar; antes ficava presa dentro do bloco e o farm dava erro e não te levava pro -9
 local gCand,gCandN,gTgt=nil,0,nil -- chão "firme": ignora saltos rápidos causados por efeitos
 local holdPos=nil
 local groundTarget,lastGT=nil,0
@@ -1028,7 +1029,6 @@ end
 
 do
 -- 💀 ABA AURA: KILL AURA (derruba/mata NPCs perto) + PUXAR NPCs pra cima de você
-local AURA={kill=false,pull=false,zero=false,god=false,hover=false,mode=1,anchor=nil}
 local ONLY_OWNED=false -- v7.13: desligado de novo (como na v7.8, que matava o boss). v7.10 era: LIGADO por padrão. NPC que você não controla só some do SEU lado, continua vivo no servidor e te bate invisível. Botão 🎯 na aba AURA liga/desliga.
 local AURA_MODES={"DERRUBAR","VOID"}
 local npcCache,npcCacheT={},0
@@ -2448,7 +2448,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.14 carregado")
+print("[SANTIX] v7.15 carregado")
 -- FIM
 
 end)
