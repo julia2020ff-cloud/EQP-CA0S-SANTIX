@@ -40,11 +40,11 @@ if old then old:Destroy() end
 -- ⚙️ CONFIG
 local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
 local WALLPAPER_TRANSPARENCY=0.5
-local FARM_HEIGHT,FARM_DISTANCE=-10,0
+local FARM_HEIGHT,FARM_DISTANCE=-9,0
 local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
 local SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
 local EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
-local FARM_FROM_GROUND=true -- true: o -10 conta a partir do chão (NPC grande não te levanta)
+local FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
 local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
 local SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
 local SEARCH_MAX=12 -- passos andando em espiral pra carregar NPC distante (1 passo a cada 0.5s)
@@ -154,6 +154,7 @@ pages.PORTAIS=addTab("PORTAIS","🌀  PORTAIS")
 pages.FORJA=addTab("FORJA","🔨  FORJA")
 pages.AJUSTES=addTab("AJUSTES","⚙️  AJUSTES")
 pages.VISUAL=addTab("VISUAL","🎨  VISUAL")
+pages.AURA=addTab("AURA","💀  AURA")
 selectTab("FARM")
 content=pages.FARM
 
@@ -789,6 +790,7 @@ local target,enemies,farm,lastPos=nil,0,false,nil
 local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
+local gCand,gCandN,gTgt=nil,0,nil -- chão "firme": ignora saltos rápidos causados por efeitos
 local holdPos=nil
 local groundTarget,lastGT=nil,0
 local searchSteps,searchCenter,portalTried=0,nil,false
@@ -796,6 +798,7 @@ local searchSteps,searchCenter,portalTried=0,nil,false
 -- 🏔️ chão de verdade: ignora efeitos de habilidade, partes sem colisão e qualquer modelo com Humanoid
 local function isSolid(p)
 if not p.CanCollide or p.Transparency>=0.95 then return false end
+if p.Size.X*p.Size.Z<4 then return false end
 local m=p:FindFirstAncestorOfClass("Model")
 while m do
 if m:FindFirstChildOfClass("Humanoid") then return false end
@@ -989,6 +992,132 @@ if not m then m,c=scan({workspace}) end
 return m,c or 0
 end
 
+do
+-- 💀 ABA AURA: KILL AURA (derruba/mata NPCs perto) + PUXAR NPCs pra cima de você
+local AURA={kill=false,pull=false,mode=1,anchor=nil}
+local AURA_MODES={"DERRUBAR","VOID"}
+local npcCache,npcCacheT={},0
+local function listNPCs()
+if os.clock()-npcCacheT<0.4 then return npcCache end
+npcCacheT=os.clock()
+local function collect(cs,list)
+local seen,ch={},player.Character
+for _,c in ipairs(cs) do
+for _,h in ipairs(c:GetDescendants()) do
+if h:IsA("Humanoid") and h.Health>0 then
+local m=h.Parent
+if m and m:IsA("Model") and not seen[m] and m~=ch and not (ch and m:IsDescendantOf(ch)) and not Players:GetPlayerFromCharacter(m) then
+seen[m]=true
+local r=npcRootOf(m)
+if r then table.insert(list,{m=m,h=h,r=r}) end
+end
+end
+end
+end
+end
+local cs={}
+for _,n in ipairs(NPC_FOLDERS) do
+local f=workspace:FindFirstChild(n)
+if f then table.insert(cs,f) end
+end
+local list={}
+if #cs>0 then collect(cs,list) end
+if #list==0 then collect({workspace},list) end
+npcCache=list
+return list
+end
+-- tenta ganhar o controle dos NPCs perto (sem isso o jogo pode ignorar o que o script faz com eles)
+local function takeOwnership()
+pcall(function()
+if sethiddenproperty then
+sethiddenproperty(player,"SimulationRadius",math.huge)
+sethiddenproperty(player,"MaximumSimulationRadius",math.huge)
+end
+end)
+end
+
+content=pages.AURA
+local killBtn,pullBtn,aModeBtn
+killBtn=btn("☠️ KILL AURA: OFF",0,0,175,32,function()
+AURA.kill=not AURA.kill
+killBtn.Text=AURA.kill and "☠️ KILL AURA: ON" or "☠️ KILL AURA: OFF"
+killBtn.BackgroundColor3=AURA.kill and ON or OFF
+if AURA.kill then takeOwnership() end
+end)
+aModeBtn=btn("🎯 MODO: "..AURA_MODES[AURA.mode],RX,0,175,32,function()
+AURA.mode=AURA.mode%#AURA_MODES+1
+aModeBtn.Text="🎯 MODO: "..AURA_MODES[AURA.mode]
+end)
+pullBtn=btn("🧲 PUXAR NPCs: OFF",0,40,175,32,function()
+AURA.pull=not AURA.pull
+AURA.anchor=nil
+pullBtn.Text=AURA.pull and "🧲 PUXAR NPCs: ON" or "🧲 PUXAR NPCs: OFF"
+pullBtn.BackgroundColor3=AURA.pull and ON or OFF
+if AURA.pull then takeOwnership() end
+end)
+local radBox=box("📏 Raio (studs)","80",RX,40,175,32)
+local upBox=box("⬆️ Altura do NPC (acima do chão)","3",0,80,175,32)
+label("DERRUBAR: zera a vida e joga o NPC pro chão.",0,124,370,20,Color3.fromRGB(190,175,230),12)
+label("VOID: manda o NPC pra baixo do mapa.",0,144,370,20,Color3.fromRGB(190,175,230),12)
+label("PUXAR: junta os NPCs em cima de você (use com o farm no -9).",0,164,370,20,Color3.fromRGB(190,175,230),12)
+label("Só funciona se o jogo deixar você controlar os NPCs.",0,184,370,20,Color3.fromRGB(255,200,120),12)
+
+task.spawn(function()
+local lastOwn=0
+while gui.Parent do
+task.wait(0.15)
+if AURA.kill or AURA.pull then
+if os.clock()-lastOwn>2 then lastOwn=os.clock() takeOwnership() end
+end
+local root=getRoot()
+if root and AURA.kill then
+local rad=tonumber(radBox.Text) or 80
+for _,e in ipairs(listNPCs()) do
+if e.r.Parent and e.h.Health>0 and (e.r.Position-root.Position).Magnitude<=rad then
+pcall(function() e.h.Health=0 end)
+if AURA.mode==1 then
+pcall(function() e.h:ChangeState(Enum.HumanoidStateType.Dead) end)
+pcall(function() e.r.AssemblyLinearVelocity=Vector3.new(0,-300,0) end)
+else
+pcall(function() e.r.CFrame=CFrame.new(e.r.Position.X,-650,e.r.Position.Z) end)
+end
+end
+end
+end
+end
+end)
+
+-- 🧲 puxa os NPCs pra um ponto no chão bem em cima de onde você fica (o -9 fica embaixo dele)
+RS.Heartbeat:Connect(function()
+if not AURA.pull then AURA.anchor=nil return end
+local root=getRoot()
+if not root then return end
+local a=AURA.anchor
+if not a or (Vector3.new(root.Position.X,0,root.Position.Z)-Vector3.new(a.X,0,a.Z)).Magnitude>40 then
+local gy=findGround(root.Position+Vector3.new(0,60,0),nil)
+a=Vector3.new(root.Position.X,gy or (root.Position.Y+9),root.Position.Z)
+AURA.anchor=a
+end
+local rad=tonumber(radBox.Text) or 80
+local up=tonumber(upBox.Text) or 3
+local n=0
+for _,e in ipairs(listNPCs()) do
+if n>=60 then break end
+if e.r.Parent and e.h.Health>0 and (e.r.Position-root.Position).Magnitude<=rad+60 then
+n=n+1
+local ang=n*2.4
+local rr=math.min(1.5*math.sqrt(n-1),6)
+local pos=Vector3.new(a.X+math.cos(ang)*rr,a.Y+up,a.Z+math.sin(ang)*rr)
+pcall(function()
+e.r.CFrame=CFrame.new(pos)*(e.r.CFrame-e.r.CFrame.Position)
+e.r.AssemblyLinearVelocity=Vector3.zero
+e.r.AssemblyAngularVelocity=Vector3.zero
+end)
+end
+end
+end)
+
+end
 local farmBtn
 content=pages.FARM
 farmBtn=btn("🤖 AUTO FARM: OFF",0,0,175,32,function()
@@ -1404,7 +1533,7 @@ task.wait(0.5)
 end
 end)
 
--- 📌 fixa no -10 do chão (com alvo segue o NPC; sem alvo fica parado onde estava)
+-- 📌 fixa no -9 do chão (com alvo segue o NPC; sem alvo fica parado onde estava)
 RS.Heartbeat:Connect(function()
 if not farm then holdPos=nil return end
 local root=getRoot()
@@ -1425,11 +1554,20 @@ if not nr then return end
 local np=nr.Position
 lastPos=np
 lastModel=target
+if target~=gTgt then gTgt=target groundY=nil gCand=nil gCandN=0 end
 if FARM_FROM_GROUND and os.clock()-lastGT>0.1 then
 lastGT=os.clock()
 local gy=findGround(np,target)
 if gy and math.abs(gy-np.Y)>120 then gy=nil end
+if gy then
+if not groundY or math.abs(gy-groundY)<=2.5 then
 groundY=gy
+gCand,gCandN=nil,0
+else
+if gCand and math.abs(gy-gCand)<=1 then gCandN=gCandN+1 else gCand,gCandN=gy,1 end
+if gCandN>=8 then groundY,gCand,gCandN=gy,nil,0 end
+end
+end
 end
 local look=nr.CFrame.LookVector
 local flat=Vector3.new(look.X,0,look.Z)
@@ -1446,6 +1584,13 @@ root.CFrame=CFrame.new(pos)*(root.CFrame-root.CFrame.Position)
 end
 root.AssemblyLinearVelocity=Vector3.zero
 root.AssemblyAngularVelocity=Vector3.zero
+for _,m in ipairs(root:GetChildren()) do
+if m:IsA("BodyMover") then
+m:Destroy()
+elseif m:IsA("LinearVelocity") or m:IsA("VectorForce") or m:IsA("AlignPosition") then
+pcall(function() m.Enabled=false end)
+end
+end
 holdPos=root.CFrame
 end)
 
@@ -1453,6 +1598,13 @@ RS.Stepped:Connect(function()
 if not farm or (not target and not holdPos) then return end
 local ch=player.Character
 if not ch then return end
+if holdPos then
+local rr=ch:FindFirstChild("HumanoidRootPart")
+if rr then
+rr.CFrame=holdPos
+rr.AssemblyLinearVelocity=Vector3.zero
+end
+end
 for _,p in ipairs(ch:GetDescendants()) do
 if p:IsA("BasePart") and p.CanCollide then p.CanCollide=false end
 end
