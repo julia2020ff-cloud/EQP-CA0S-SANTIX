@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 variaveis locais (painel nao abria)
+-- 🔧 EQP CAØS SANTIX v7.17 (+ anda pra frente sem NPC) (v7.16: aba 💎 PEDRAS e anti-AFK) base v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -38,46 +38,46 @@ local old=player.PlayerGui:FindFirstChild("EQPCAOSSANTIX")
 if old then old:Destroy() end
 
 -- ⚙️ CONFIG
-WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
-WALLPAPER_TRANSPARENCY=0.5
-FARM_HEIGHT,FARM_DISTANCE=-9,0
-CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
+local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
+local WALLPAPER_TRANSPARENCY=0.5
+local FARM_HEIGHT,FARM_DISTANCE=-9,0
+local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
 -- 🛑 v7.14: com o FARM ligado, o auto clique e as habilidades PARAM quando não há NPC (depois de 1s) e voltam sozinhos quando um NPC aparece
-PAUSE_WHEN_NO_NPC=true
-GATE={farm=false,hasTarget=false,lastT=os.clock()}
+local PAUSE_WHEN_NO_NPC=true
+local GATE={farm=false,hasTarget=false,lastT=os.clock()}
 local function combatAllowed()
 if not PAUSE_WHEN_NO_NPC or not GATE.farm then return true end
 return GATE.hasTarget or (os.clock()-GATE.lastT)<1
 end
-SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
-EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
-FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
-SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
-SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
-SEARCH_MAX=0 -- v7.14: 0 = NÃO anda em espiral (era o que fazia o personagem ficar rodando). Quer a busca de volta? coloque 12.
-SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
-PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
-PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
-PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
-OPEN_WORDS={"abrir","open","entrar","enter"} -- texto do botão que abre o portal (pode adicionar mais)
-SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
-SCOUT_MAX=10 -- máximo de passos avançando
-FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de cada toque o script se ajusta sozinho)
-NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
-SLOT_POS={
+local SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
+local EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
+local FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
+local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
+local SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
+local SEARCH_MAX,SEARCH_FWD=7,6 -- v7.17: sem NPC, anda PRA FRENTE em linha reta (SEARCH_MAX-1 passos de SEARCH_FWD studs, 1 passo a cada 0,5s) pra eles nascerem. Não quer? coloque SEARCH_MAX=0.
+local SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
+local PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
+local PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
+local PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
+local OPEN_WORDS={"abrir","open","entrar","enter"} -- texto do botão que abre o portal (pode adicionar mais)
+local SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
+local SCOUT_MAX=10 -- máximo de passos avançando
+local FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de cada toque o script se ajusta sozinho)
+local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
+local SLOT_POS={
 attack=Vector2.new(0.875,0.739),
 skill1=Vector2.new(0.8205,0.609),
 skill2=Vector2.new(0.776,0.762),
 skill3=Vector2.new(0.900,0.553)}
 -- ⏱️ HABILIDADES: as 3 são apertadas juntas, de SKILL_TICK em SKILL_TICK segundos.
 -- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
-SKILL_TICK=5 -- habilidades a cada 5 segundos
-SKILL_HOLD=0.1
-ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
-OFF=Color3.fromRGB(22,11,46)
-ON=Color3.fromRGB(125,55,225)
-ACC=Color3.fromRGB(165,90,255)
-TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
+local SKILL_TICK=5 -- habilidades a cada 5 segundos
+local SKILL_HOLD=0.1
+local ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
+local OFF=Color3.fromRGB(22,11,46)
+local ON=Color3.fromRGB(125,55,225)
+local ACC=Color3.fromRGB(165,90,255)
+local TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
 
 -- 🖼️ INTERFACE
 local gui=Instance.new("ScreenGui")
@@ -85,8 +85,8 @@ gui.Name="EQPCAOSSANTIX"
 gui.ResetOnSpawn=false
 gui.DisplayOrder=100
 gui.Parent=player:WaitForChild("PlayerGui")
-FULL=UDim2.fromOffset(540,372)
-MINI=UDim2.fromOffset(540,40)
+local FULL=UDim2.fromOffset(540,372)
+local MINI=UDim2.fromOffset(540,40)
 
 local function new(class,props,parent)
 local o=Instance.new(class)
@@ -101,7 +101,7 @@ local function stroke(o,th)
 return new("UIStroke",{Color=ACC,Thickness=th or 1.2,Transparency=0.4,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o)
 end
 
-PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/372,0.6,0.9) -- tamanho do painel (menor em celular)
+local PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/372,0.6,0.9) -- tamanho do painel (menor em celular)
 local holder=new("Frame",{Name="Holder",Size=UDim2.fromOffset(540*PS,372*PS),AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0.04,0),BackgroundTransparency=1,Visible=false},gui)
 local panel=new("Frame",{Size=FULL,BackgroundColor3=Color3.fromRGB(16,8,36),BackgroundTransparency=0.03,ClipsDescendants=true},holder)
 new("UIScale",{Scale=PS},panel)
@@ -115,7 +115,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.15</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.17</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -144,7 +144,7 @@ local function addTab(name,text)
 local i=#tabOrder+1
 table.insert(tabOrder,name)
 local pg=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},pageHolder)
-local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*41),Size=UDim2.new(1,0,0,36),Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
+local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*36),Size=UDim2.new(1,0,0,32),Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
 new("UIPadding",{PaddingLeft=UDim.new(0,18)},b)
 round(b,20)
 local st=stroke(b,1.2)
@@ -162,6 +162,7 @@ pages.FORJA=addTab("FORJA","🔨  FORJA")
 pages.AJUSTES=addTab("AJUSTES","⚙️  AJUSTES")
 pages.VISUAL=addTab("VISUAL","🎨  VISUAL")
 pages.AURA=addTab("AURA","💀  AURA")
+pages.PEDRAS=addTab("PEDRAS","💎  PEDRAS")
 selectTab("FARM")
 content=pages.FARM
 
@@ -193,7 +194,7 @@ local targetLabel,statusLabel
 local bindButtons
 
 -- 📏 COLUNA DA DIREITA
-RX=185
+local RX=185
 content=pages.AJUSTES
 local heightBox=box("📏 Altura -100 a 100","0",0,0,175,30)
 local hold,holdConn=false,nil
@@ -324,7 +325,7 @@ return SLOT_POS[k].X*sc.X,SLOT_POS[k].Y*sc.Y
 end
 
 -- ⚔️ AUTO CLIQUE v2 (refeito): acha o botão de ataque pela própria tela, desvia dos botões do script e tem 4 métodos
-SX={mode=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
+local SX={mode=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
 do
 local seq=2
 local held=nil
@@ -802,7 +803,7 @@ local AURA={kill=false,pull=false,zero=false,god=false,hover=false,mode=1,anchor
 local gCand,gCandN,gTgt=nil,0,nil -- chão "firme": ignora saltos rápidos causados por efeitos
 local holdPos=nil
 local groundTarget,lastGT=nil,0
-local searchSteps,searchCenter,portalTried=0,nil,false
+local searchSteps,searchCenter,portalTried,searchDir=0,nil,false,nil
 
 -- 🏔️ chão de verdade: ignora efeitos de habilidade, partes sem colisão e qualquer modelo com Humanoid
 local function isSolid(p)
@@ -1686,13 +1687,14 @@ searchCenter=(holdPos and holdPos.Position) or r.Position
 end
 searchSteps=searchSteps+1
 local rot=r.CFrame-r.CFrame.Position
-if searchSteps>=SEARCH_MAX then
-holdPos=CFrame.new(searchCenter)*rot
-return
+-- 🧭 v7.17: em linha reta pra frente (pra onde a câmera olha) e fica onde parou
+if searchSteps==1 then
+local lv=workspace.CurrentCamera.CFrame.LookVector
+local f=Vector3.new(lv.X,0,lv.Z)
+searchDir=(f.Magnitude>0.01) and f.Unit or Vector3.new(0,0,-1)
 end
-local a=searchSteps*2.4
-local rr=SEARCH_STEP*math.sqrt(searchSteps)
-local pos=Vector3.new(searchCenter.X+math.cos(a)*rr,searchCenter.Y,searchCenter.Z+math.sin(a)*rr)
+if searchSteps>=SEARCH_MAX then return end
+local pos=searchCenter+searchDir*(SEARCH_FWD*searchSteps)
 holdPos=CFrame.new(pos)*rot
 task.spawn(function()
 pcall(function() player:RequestStreamAroundAsync(pos,0.4) end)
@@ -2448,7 +2450,286 @@ end
 init()
 end
 
-print("[SANTIX] v7.15 carregado")
+-- 💎 PEDRAS v7.16 (lista do índice, ⭐ favoritas, aviso quando cai, % observado, ícones copiados do jogo) + anti-AFK
+;(function()
+pcall(function()
+local VU=game:GetService("VirtualUser")
+player.Idled:Connect(function()
+pcall(function()
+VU:CaptureController()
+VU:ClickButton2(Vector2.new())
+end)
+end)
+end)
+
+local HS=game:GetService("HttpService")
+local FILE="SANTIX_pedras.json"
+-- ordem do índice do jogo (as primeiras são as do topo da lista)
+local NAMES={"CURSEBORNE","SOULGLASS","LIONITE","KENKI","WILDCORE","APOCALYPSE","FROSTHEART","DARK BLOSSOM","FROZENITE","BLACKHOLE","BLOOD HEART","COMPASS","ROTTEN LOTUS","GWINDEL","FLAMEEYE","CORUNDUM","SATURN","CORALREEF","RUSTYIRON","HEATSHELL","EYE OF HATRED","GENESTONE","ROMANSTONE","AQUAMARINE","RAINDROP","WITHERITE","JADE","STARFALL","REDSUNDER","GLACIUM","EARTHMAW","TORBERNITE","VOIDSTAR","SUNFLARE","PAINSTONE","FLUORITE","HEXBANE","RUBY","BLOODSHARD","OPAL","VERDANITE","TOPAZ","MOONSTONE","DARKCUBE","FROSTINE","AMBER","AZURITE","COPPER","SAND ROCK"}
+
+local function tierOf(i)
+if i<=12 then
+return "S","🔴",Color3.fromRGB(255,100,115)
+elseif i<=25 then
+return "A","🟡",Color3.fromRGB(255,205,90)
+elseif i<=38 then
+return "B","🟣",Color3.fromRGB(190,135,255)
+end
+return "C","⚪",Color3.fromRGB(190,190,205)
+end
+
+local fav,cnt,ico={},{},{}
+local total=0
+local filter="ALL"
+pcall(function()
+if isfile and readfile and isfile(FILE) then
+local d=HS:JSONDecode(readfile(FILE))
+if type(d)=="table" then
+for k,v in pairs(d.fav or {}) do
+if v then fav[k]=true end
+end
+for k,v in pairs(d.cnt or {}) do
+local n=tonumber(v) or 0
+cnt[k]=n
+total=total+n
+end
+for k,v in pairs(d.ico or {}) do
+if type(v)=="table" then ico[k]=v end
+end
+end
+end
+end)
+local function save()
+pcall(function()
+if writefile then writefile(FILE,HS:JSONEncode({fav=fav,cnt=cnt,ico=ico})) end
+end)
+end
+
+local prev=content
+content=pages.PEDRAS
+local searchBox=box("🔎 buscar pedra","",0,0,150,28)
+local fAll,fMine,fRare
+local refresh
+local function paint()
+fAll.BackgroundColor3=filter=="ALL" and ACC or OFF
+fMine.BackgroundColor3=filter=="MINE" and ACC or OFF
+fRare.BackgroundColor3=filter=="RARE" and ACC or OFF
+end
+fAll=btn("TODAS",156,0,56,28,function()
+filter="ALL"
+paint()
+refresh()
+end)
+fMine=btn("⭐ MINHAS",216,0,84,28,function()
+filter="MINE"
+paint()
+refresh()
+end)
+fRare=btn("RARAS",304,0,66,28,function()
+filter="RARE"
+paint()
+refresh()
+end)
+paint()
+
+local list=new("ScrollingFrame",{Position=UDim2.fromOffset(0,64),Size=UDim2.fromOffset(370,192),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=ACC,CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},content)
+new("UIListLayout",{Padding=UDim.new(0,4),SortOrder=Enum.SortOrder.LayoutOrder},list)
+label("🔴S 🟡A = topo do índice (estimado) • % = o que VOCÊ viu cair",0,260,370,20,Color3.fromRGB(190,175,230),11)
+
+local rows={}
+local function putImage(R,d)
+if R.icon then
+R.icon:Destroy()
+R.icon=nil
+end
+R.icon=new("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image=d[1],ImageRectOffset=Vector2.new(d[2] or 0,d[3] or 0),ImageRectSize=Vector2.new(d[4] or 0,d[5] or 0),ScaleType=Enum.ScaleType.Fit,ZIndex=2},R.holder)
+R.ph.Visible=false
+end
+
+for i,name in ipairs(NAMES) do
+local tier,ic,col=tierOf(i)
+local r=new("Frame",{Size=UDim2.new(1,-8,0,46),BackgroundColor3=OFF,LayoutOrder=i},list)
+round(r,12)
+local st=stroke(r,1)
+st.Color=col
+st.Transparency=0.55
+local holder=new("Frame",{Position=UDim2.fromOffset(6,4),Size=UDim2.fromOffset(38,38),BackgroundColor3=Color3.fromRGB(10,6,22),ClipsDescendants=true},r)
+round(holder,10)
+local ph=new("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="💎",TextSize=18,Font=Enum.Font.GothamBold,TextColor3=col},holder)
+new("TextLabel",{Position=UDim2.fromOffset(52,3),Size=UDim2.fromOffset(170,20),BackgroundTransparency=1,Text=name,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},r)
+new("TextLabel",{Position=UDim2.fromOffset(52,24),Size=UDim2.fromOffset(170,16),BackgroundTransparency=1,Text=ic.." TIER "..tier.." • #"..i,Font=Enum.Font.GothamMedium,TextSize=11,TextColor3=col,TextXAlignment=Enum.TextXAlignment.Left},r)
+local stat=new("TextLabel",{Position=UDim2.fromOffset(222,6),Size=UDim2.fromOffset(94,34),BackgroundTransparency=1,Text="",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(220,205,255),TextXAlignment=Enum.TextXAlignment.Right},r)
+local star=new("TextButton",{Position=UDim2.fromOffset(318,6),Size=UDim2.fromOffset(32,34),BackgroundTransparency=1,Text="☆",Font=Enum.Font.GothamBold,TextSize=22,TextColor3=Color3.fromRGB(255,215,100)},r)
+star.MouseButton1Click:Connect(function()
+fav[name]=(not fav[name]) or nil
+save()
+refresh()
+end)
+rows[name]={frame=r,stat=stat,star=star,holder=holder,ph=ph,idx=i}
+end
+for n,d in pairs(ico) do
+if rows[n] then putImage(rows[n],d) end
+end
+
+refresh=function()
+local q=string.upper(searchBox.Text or "")
+for _,name in ipairs(NAMES) do
+local R=rows[name]
+local show=true
+if q~="" and not string.find(name,q,1,true) then show=false end
+if filter=="MINE" and not fav[name] then show=false end
+if filter=="RARE" and R.idx>25 then show=false end
+R.frame.Visible=show
+local c=cnt[name] or 0
+local pct=0
+if total>0 then pct=c/total*100 end
+R.stat.Text=string.format("vistas: %d\n%.1f%%",c,pct)
+R.star.Text=fav[name] and "⭐" or "☆"
+end
+end
+searchBox:GetPropertyChangedSignal("Text"):Connect(refresh)
+
+-- 📷 copia os ícones do próprio jogo (abra o índice/galeria de pedras e toque no botão)
+local function clean(t)
+t=string.gsub(t,"<[^>]+>","")
+t=string.gsub(t,"^%s+","")
+t=string.gsub(t,"%s+$","")
+return string.upper(t)
+end
+local function center(o)
+return o.AbsolutePosition+o.AbsoluteSize/2
+end
+local function findIcon(l)
+local p=l.Parent
+local lc=center(l)
+for _=1,3 do
+if not p or p==player.PlayerGui then return nil end
+local best,bd=nil,1e9
+for _,o in ipairs(p:GetDescendants()) do
+if o~=l and (o:IsA("ImageLabel") or o:IsA("ImageButton") or o:IsA("ViewportFrame")) and not o:IsDescendantOf(gui) then
+local sz=o.AbsoluteSize
+if sz.X>=16 and sz.X<=220 and sz.Y>=16 and sz.Y<=220 and sz.X/sz.Y>0.5 and sz.X/sz.Y<2
+and (o:IsA("ViewportFrame") or (o.Image~="" and o.ImageTransparency<0.95)) then
+local d=(center(o)-lc).Magnitude
+if d<bd then
+best=o
+bd=d
+end
+end
+end
+end
+if best then return best end
+p=p.Parent
+end
+return nil
+end
+local function capture()
+local got=0
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if (o:IsA("TextLabel") or o:IsA("TextButton")) and not o:IsDescendantOf(gui) and o.Visible and type(o.Text)=="string" and #o.Text<40 then
+local n=clean(o.Text)
+local R=rows[n]
+if R then
+local ic=findIcon(o)
+if ic then
+if ic:IsA("ViewportFrame") then
+if R.icon then R.icon:Destroy() end
+local c=ic:Clone()
+c.AnchorPoint=Vector2.zero
+c.Position=UDim2.fromScale(0,0)
+c.Size=UDim2.fromScale(1,1)
+c.BackgroundTransparency=1
+c.Visible=true
+c.ZIndex=2
+c.Parent=R.holder
+R.icon=c
+R.ph.Visible=false
+else
+local d={ic.Image,ic.ImageRectOffset.X,ic.ImageRectOffset.Y,ic.ImageRectSize.X,ic.ImageRectSize.Y}
+ico[n]=d
+putImage(R,d)
+end
+got=got+1
+end
+end
+end
+end
+save()
+statusLabel.Text="📷 ícones copiados: "..got
+return got
+end
+btn("📷 CAPTURAR ÍCONES",0,34,185,26,function()
+capture()
+end)
+btn("🔄 ZERAR %",190,34,180,26,function()
+cnt={}
+total=0
+save()
+refresh()
+end)
+
+-- 🔔 aviso quando uma pedra ⭐ aparece + conta o que cai
+local function notify(n)
+statusLabel.Text="💎 CAIU: "..n.." ⭐"
+local t=new("TextLabel",{AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0,70),Size=UDim2.fromOffset(300,36),BackgroundColor3=Color3.fromRGB(40,18,80),Text="💎 "..n.." apareceu!",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.fromRGB(255,225,120),ZIndex=80},gui)
+round(t,18)
+stroke(t,2).Transparency=0
+task.delay(4,function()
+if t.Parent then t:Destroy() end
+end)
+end
+local pending,sched={},false
+local function flush()
+sched=false
+local seen,distinct={},0
+for _,n in ipairs(pending) do
+if not seen[n] then
+seen[n]=true
+distinct=distinct+1
+end
+end
+pending={}
+if distinct>=3 then
+task.delay(0.3,capture) -- abriu o índice: copia os ícones e não conta como drop
+return
+end
+for n in pairs(seen) do
+cnt[n]=(cnt[n] or 0)+1
+total=total+1
+if fav[n] then notify(n) end
+end
+save()
+refresh()
+end
+local function check(o)
+if not o.Parent or o:IsDescendantOf(gui) then return end
+local t=o.Text
+if type(t)~="string" or t=="" or #t>90 then return end
+t=string.upper(t)
+for _,n in ipairs(NAMES) do
+if string.find(t,n,1,true) then
+table.insert(pending,n)
+if not sched then
+sched=true
+task.delay(0.7,flush)
+end
+return
+end
+end
+end
+player.PlayerGui.DescendantAdded:Connect(function(o)
+if o:IsA("TextLabel") or o:IsA("TextButton") then
+task.delay(0.12,function()
+check(o)
+end)
+end
+end)
+
+refresh()
+content=prev
+end)()
+
+print("[SANTIX] v7.17 carregado")
 -- FIM
 
 end)
