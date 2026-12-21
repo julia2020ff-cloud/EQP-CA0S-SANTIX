@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 variaveis locais (painel nao abria)
+-- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -115,7 +115,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.15</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.17</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -1417,6 +1417,7 @@ farmBtn.BackgroundColor3=farm and ON or OFF
 if farm then
 hold=false
 searchSteps=0
+scoutSteps=0
 searchCenter=nil
 portalTried=false
 idle=0
@@ -1711,6 +1712,7 @@ if target then
 idle=0
 surfaced=false
 searchSteps=0
+scoutSteps=0
 searchCenter=nil
 portalTried=false
 if target~=groundTarget then
@@ -1723,8 +1725,27 @@ idle=idle+1
 if not portalState and searchSteps<SEARCH_MAX and idle>=2 then
 searchStep()
 end
+-- v7.17: sem NPC? anda pra frente (SCOUT_STEP studs a cada 0.5s, até SCOUT_MAX passos) pra carregar os NPCs, ANTES de procurar outro portal
+if not portalState and SEARCH_MAX<=0 and idle>=2 and scoutSteps<SCOUT_MAX then
+local r0=getRoot()
+if r0 then
+local base=holdPos or r0.CFrame
+local lk=base.LookVector
+local flat=Vector3.new(lk.X,0,lk.Z)
+if flat.Magnitude>0.01 then
+scoutSteps=scoutSteps+1
+local np=base.Position+flat.Unit*SCOUT_STEP
+holdPos=CFrame.new(np)*(base-base.Position)
+task.spawn(function()
+pcall(function() player:RequestStreamAroundAsync(np,0.4) end)
+end)
+else
+scoutSteps=SCOUT_MAX
 end
-local searchDone=searchSteps>=SEARCH_MAX
+end
+end
+end
+local searchDone=searchSteps>=SEARCH_MAX and scoutSteps>=SCOUT_MAX
 if SURFACE_ON_IDLE and not target and searchDone and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
 surfaced=true
 holdPos=nil
@@ -1796,6 +1817,7 @@ surfaced=true
 portalTried=false
 idle=0
 searchSteps=0
+scoutSteps=0
 searchCenter=nil
 else
 portalState="search"
@@ -2448,7 +2470,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.15 carregado")
+print("[SANTIX] v7.17 carregado")
 -- FIM
 
 end)
