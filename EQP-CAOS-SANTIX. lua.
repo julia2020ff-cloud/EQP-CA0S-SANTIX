@@ -163,6 +163,194 @@ if found==0 then return "Nenhum desses módulos foi encontrado." end
 return "GRUPO ("..found.." módulos):\n"..table.concat(out,"\n")
 end
 
+-- 🗂️ itens do jogo (lê a lista que o próprio jogo monta em Items.Lists)
+local function getItemsMod()
+for _,d in ipairs(RepS:GetDescendants()) do
+if d:IsA("ModuleScript") and d.Name=="Items" and d.Parent and d.Parent.Name=="ItemsSystem" then
+local ok,m=pcall(require,d)
+if ok and type(m)=="table" then return m end
+end
+end
+return nil
+end
+local function actCats()
+local M=getItemsMod()
+if not M or type(M.Lists)~="table" then return "Não achei Items.Lists." end
+local out={"CATEGORIAS de Items.Lists (nome, quantidade e todos os Ids):"}
+for cat,list in pairs(M.Lists) do
+local ids={}
+local n=0
+for _,it in pairs(list) do
+n=n+1
+if #ids<400 then ids[#ids+1]=tostring(type(it)=="table" and it.Id or it) end
+end
+out[#out+1]="\n== "..tostring(cat).." ("..n.." itens)"
+out[#out+1]=table.concat(ids,", ")
+end
+return table.concat(out,"\n")
+end
+local function hasText(t,q,d)
+for _,v in pairs(t) do
+if type(v)=="string" and string.find(string.lower(v),q,1,true) then return true end
+if type(v)=="table" and d>1 and hasText(v,q,d-1) then return true end
+end
+return false
+end
+local function actFind(q)
+q=string.lower(q or "")
+if q=="" then return "Digite uma palavra na caixa (ex: ore, stone, pet, crystal) e toque de novo." end
+local M=getItemsMod()
+if not M or type(M.Lists)~="table" then return "Não achei Items.Lists." end
+local out={}
+local st={n=0,max=30000}
+local found=0
+local extra=0
+for cat,list in pairs(M.Lists) do
+for _,it in pairs(list) do
+if type(it)=="table" and hasText(it,q,2) then
+found=found+1
+if found>25 then
+extra=extra+1
+else
+out[#out+1]="== "..tostring(cat).." / "..tostring(it.Id)
+dump(it,3,40,"  ",out,st)
+end
+end
+end
+end
+if found==0 then return "Nenhum item com '"..q.."'." end
+if extra>0 then out[#out+1]="... (+"..extra.." itens; use uma palavra mais específica)" end
+return "ITENS com '"..q.."' ("..found.." achados):\n"..table.concat(out,"\n")
+end
+
+-- 📚 onde ficam as definições (só nomes)
+local function actDefs()
+local out={"FILHOS DIRETOS do ReplicatedStorage:"}
+for _,c in ipairs(RepS:GetChildren()) do
+out[#out+1]="  "..c.Name.." ["..c.ClassName.."] ("..#c:GetDescendants().." dentro)"
+end
+local RF=game:GetService("ReplicatedFirst")
+out[#out+1]="\nReplicatedFirst:"
+for _,c in ipairs(RF:GetChildren()) do out[#out+1]="  "..c.Name.." ["..c.ClassName.."]" end
+pcall(function()
+local sps=game:GetService("StarterPlayer"):FindFirstChild("StarterPlayerScripts")
+if sps then
+out[#out+1]="\nStarterPlayerScripts:"
+for _,c in ipairs(sps:GetChildren()) do out[#out+1]="  "..c.Name.." ["..c.ClassName.."]" end
+end
+end)
+local words={"def","config","cfg","sheet","data","table","catalog","drop","odds","loot","ore","pet","race","egg"}
+out[#out+1]="\nMÓDULOS com nome de definição/config/dados:"
+local n=0
+for _,d in ipairs(RepS:GetDescendants()) do
+if d:IsA("ModuleScript") and matches(d.Name,words) then
+local path=d:GetFullName()
+if not string.find(path,".Fundamental.",1,true) and not string.find(path,".AdminSystem.",1,true) and not string.find(path,"CameraShot",1,true) then
+n=n+1
+if n>300 then
+out[#out+1]="... (cortado em 300)"
+break
+end
+out[#out+1]="  "..shortPath(d)
+end
+end
+end
+return table.concat(out,"\n")
+end
+
+-- 📥 meus dados: só chama funções de LEITURA do próprio jogo (sem argumentos)
+local function modByName(name)
+for _,d in ipairs(RepS:GetDescendants()) do
+if d:IsA("ModuleScript") and d.Name==name then
+local ok,m=pcall(require,d)
+if ok and type(m)=="table" then return m end
+end
+end
+return nil
+end
+local GETTERS={
+{"ForgeUtil",{"GetOres","GetForgeData","GetRelic"}},
+{"EquipmentData",{"GetOwned","GetEquipSlots","GetEquipped","GetCurWeaponSlot"}},
+{"PetsUtil",{"GetOwnedPets","GetEquippedPets","GetPetsPower"}},
+{"PetsHatchUtil",{"GetOwnedEggs","GetSlotData","GetSlotCount"}},
+{"PetsExpeditionUtil",{"GetSlotData"}},
+{"AttributeUpgradeUtil",{"GetPlayerAttrs","GetRemainingPoint","GetAllAttrsPoint"}},
+{"LevelUtil",{"GetPlayerLevel","GetMaxLevel","GetPlayerLevelXP"}},
+{"TaskUtil",{"GetTasks"}},
+{"DailyQuestUtil",{"GetDailyQuest"}},
+{"AchievementUtil",{"GetEquippedAchievement"}},
+{"LuckyBoxUtil",{"GetOwned"}}}
+local function actMine()
+local out={"MEUS DADOS (leitura das funções do próprio jogo):"}
+local st={n=0,max=30000}
+for _,g in ipairs(GETTERS) do
+local m=modByName(g[1])
+if not m then
+out[#out+1]="== "..g[1].." (módulo não achado)"
+else
+for _,fname in ipairs(g[2]) do
+local f=m[fname]
+if type(f)=="function" then
+local ok,res=pcall(f)
+if not ok then ok,res=pcall(f,m) end
+out[#out+1]="== "..g[1].."."..fname.."()"
+if ok then
+if type(res)=="table" then dump(res,3,30,"  ",out,st) else out[#out+1]="  = "..fmt(res) end
+else
+out[#out+1]="  (erro: "..string.sub(tostring(res),1,80)..")"
+end
+end
+end
+end
+end
+return table.concat(out,"\n")
+end
+
+-- 🔬 assinaturas: quantos argumentos cada ação recebe e que textos usa por dentro
+local ACTION_WORDS={"dispatch","claim","recall","completeall","starthatch","skiphatch","upgrade","addpoint","fortify","enchant","startforge","forgefinish","finishtask","reward","usecode","rolling","open","request","acceptthetask"}
+local SIGMODS={"PetsExpeditionUtil","PetsHatchUtil","PetsUpgradeUtil","PetsFortifyUtil","AttributeUpgradeUtil","DailyQuestUtil","TaskUtil","CodesUtil","ForgeUtil","EnchantmentUtil","FortifyUtil","RaceUtil","RollingUtil","LuckyBoxUtil","WorldUtil","WorldDiffCardUtil","SevenDailyUtil","AchievementUtil"}
+local function sig(f)
+local params="?"
+pcall(function()
+if debug.getinfo then
+local i=debug.getinfo(f)
+params=tostring(i.numparams or i.nparams or "?")
+elseif debug.info then
+local n,v=debug.info(f,"a")
+params=tostring(n)
+end
+end)
+local consts={}
+pcall(function()
+local gc=debug.getconstants or getconstants
+if gc then
+for _,c in pairs(gc(f)) do
+if type(c)=="string" and #c>=3 and #c<=32 and #consts<12 then consts[#consts+1]=c end
+end
+end
+end)
+return params,table.concat(consts,",")
+end
+local function actSigs()
+local out={"ASSINATURAS: função(nº de argumentos) [textos usados dentro]"}
+for _,mn in ipairs(SIGMODS) do
+local m=modByName(mn)
+if m then
+local lines={}
+for k,v in pairs(m) do
+if type(v)=="function" and matches(k,ACTION_WORDS) then
+local pcount,c=sig(v)
+lines[#lines+1]="  "..tostring(k).."("..pcount..") ["..c.."]"
+end
+end
+table.sort(lines)
+out[#out+1]="== "..mn
+for _,l in ipairs(lines) do out[#out+1]=l end
+end
+end
+return table.concat(out,"\n")
+end
+
 -- 🧾 tudo junto: info do jogo + árvore + remotes + dados (um copiar só)
 local function actAll()
 local head="JOGO: PlaceId="..tostring(game.PlaceId).." GameId="..tostring(game.GameId)
@@ -185,7 +373,7 @@ end
 
 button("❌",0.88,0,0.12,function() gui:Destroy() end)
 
-local scroll=mk("ScrollingFrame",{Size=UDim2.new(1,-16,1,-162),Position=UDim2.fromOffset(8,152),BackgroundColor3=Color3.fromRGB(8,8,12),BorderSizePixel=0,ScrollBarThickness=6,CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},panel)
+local scroll=mk("ScrollingFrame",{Size=UDim2.new(1,-16,1,-200),Position=UDim2.fromOffset(8,190),BackgroundColor3=Color3.fromRGB(8,8,12),BorderSizePixel=0,ScrollBarThickness=6,CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y},panel)
 mk("UICorner",{CornerRadius=UDim.new(0,8)},scroll)
 out_label=mk("TextLabel",{Size=UDim2.new(1,-10,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Text="Toque em um botão acima.",Font=Enum.Font.Code,TextSize=12,TextColor3=Color3.fromRGB(220,220,230),TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top},scroll)
 
@@ -199,7 +387,7 @@ end
 scroll.CanvasPosition=Vector2.new(0,0)
 end
 
-local search=mk("TextBox",{Size=UDim2.new(1,-16,0,32),Position=UDim2.fromOffset(8,112),PlaceholderText="palavra do módulo (ex: ore, pet, race) — vazio = todas",Text="",Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.new(1,1,1),PlaceholderColor3=Color3.fromRGB(160,160,170),BackgroundColor3=Color3.fromRGB(35,35,50),ClearTextOnFocus=false},panel)
+local search=mk("TextBox",{Size=UDim2.new(1,-16,0,32),Position=UDim2.fromOffset(8,150),PlaceholderText="palavra do módulo (ex: ore, pet, race) — vazio = todas",Text="",Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.new(1,1,1),PlaceholderColor3=Color3.fromRGB(160,160,170),BackgroundColor3=Color3.fromRGB(35,35,50),ClearTextOnFocus=false},panel)
 mk("UICorner",{CornerRadius=UDim.new(0,8)},search)
 
 for i,g in ipairs(GROUPS) do
@@ -209,17 +397,37 @@ task.wait()
 show(actGroup(g[2]))
 end)
 end
-button("🌳 ÁRVORE",0,74,0.25,function() show(actTree()) end)
-button("📡 REMOTES",0.25,74,0.25,function() show(actRemotes()) end)
-button("📦 DADOS",0.5,74,0.25,function()
+button("🌳 ÁRVORE",0,74,0.2,function() show(actTree()) end)
+button("📡 REMOTES",0.2,74,0.2,function() show(actRemotes()) end)
+button("📦 DADOS",0.4,74,0.2,function()
 show("lendo...")
 task.wait()
 show(actData(search.Text))
 end)
-button("🧾 TUDO",0.75,74,0.25,function()
-show("lendo tudo, aguarde...")
+button("🗂️ CATEG.",0.6,74,0.2,function()
+show("lendo categorias...")
 task.wait()
-show(actAll())
+show(actCats())
+end)
+button("🔎 ITEM",0.8,74,0.2,function()
+show("procurando...")
+task.wait()
+show(actFind(search.Text))
+end)
+button("📚 DEFS",0,112,0.34,function()
+show("procurando definições...")
+task.wait()
+show(actDefs())
+end)
+button("📥 MEUS DADOS",0.34,112,0.33,function()
+show("lendo seus dados...")
+task.wait()
+show(actMine())
+end)
+button("🔬 ASSINAT.",0.67,112,0.33,function()
+show("lendo assinaturas...")
+task.wait()
+show(actSigs())
 end)
 button("📋 COPIAR",0.8,36,0.2,function()
 if setclipboard then
