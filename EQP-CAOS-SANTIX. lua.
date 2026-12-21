@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.6 (NPC dormindo ignorado / só controla quem é seu / ZERAR VIDA)
+-- 🔧 EQP CAØS SANTIX v7.8 (aura joga NPC pro fundo + ZERAR VIDA + INVENCÍVEL)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -108,7 +108,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.6</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.8</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -952,7 +952,7 @@ print("[SANTIX] portal usado:",c.part:GetFullName())
 end
 
 -- 💤 v7.6: NPC "dormindo" = ainda não nasceu (raiz ancorada ou nenhuma parte visível). Não adianta bater nele.
-local SKIP_DORMANT=true -- false = volta a tratar todos como alvo
+local SKIP_DORMANT=false -- true = ignora NPC que ainda não nasceu (desligado por padrão: era o que quebrava a aura/puxar)
 local visCache=setmetatable({},{__mode="k"})
 local function hasVisible(m)
 local c=visCache[m]
@@ -1017,8 +1017,8 @@ end
 
 do
 -- 💀 ABA AURA: KILL AURA (derruba/mata NPCs perto) + PUXAR NPCs pra cima de você
-local AURA={kill=false,pull=false,zero=false,mode=1,anchor=nil}
-local ONLY_OWNED=true -- v7.6: só mexe em NPC que você controla (o resto fica visível pra você bater)
+local AURA={kill=false,pull=false,zero=false,god=false,mode=1,anchor=nil}
+local ONLY_OWNED=false -- true = só mexe em NPC que você controla (desligado por padrão: igual à v7.5)
 local AURA_MODES={"DERRUBAR","VOID"}
 local npcCache,npcCacheT={},0
 local function listNPCs()
@@ -1085,18 +1085,26 @@ end)
 local radBox=box("📏 Raio (studs)","150",RX,40,175,32)
 local upBox=box("⬆️ Altura do NPC (acima do chão)","3",0,80,175,32)
 local zeroBtn
+local godBtn,safeBox
+godBtn=btn("👹 INVENCÍVEL: OFF",0,120,175,32,function()
+AURA.god=not AURA.god
+godBtn.Text=AURA.god and "👹 INVENCÍVEL: ON" or "👹 INVENCÍVEL: OFF"
+godBtn.BackgroundColor3=AURA.god and ON or OFF
+if AURA.god then takeOwnership() end
+end)
+safeBox=box("🛡️ Distância segura (0 = só vida cheia)","0",RX,120,175,32)
 zeroBtn=btn("💥 ZERAR VIDA: OFF",RX,80,175,32,function()
 AURA.zero=not AURA.zero
 zeroBtn.Text=AURA.zero and "💥 ZERAR VIDA: ON" or "💥 ZERAR VIDA: OFF"
 zeroBtn.BackgroundColor3=AURA.zero and ON or OFF
 if AURA.zero then takeOwnership() end
 end)
-label("DERRUBAR: afunda o NPC no chão sem parar até cair do mapa.",0,124,370,20,Color3.fromRGB(190,175,230),12)
-label("VOID: manda o NPC pra baixo do mapa.",0,144,370,20,Color3.fromRGB(190,175,230),12)
-label("PUXAR: junta os NPCs em cima de você (use com o farm no -9).",0,164,370,20,Color3.fromRGB(190,175,230),12)
-label("Só funciona nos NPCs que você controla (veja abaixo).",0,184,370,20,Color3.fromRGB(255,200,120),12)
-label("ZERAR VIDA: zera a vida dos NPCs vivos no raio (sem mover eles).",0,228,370,20,Color3.fromRGB(190,175,230),12)
-local diag=label("👑 controle: medindo...",0,206,370,20,Color3.fromRGB(150,255,200),12)
+label("DERRUBAR / VOID: joga o NPC reto lá pro fundo do mapa (só os que você controla).",0,164,370,20,Color3.fromRGB(190,175,230),12)
+label("PUXAR: junta os NPCs em cima de você (use com o farm no -9).",0,184,370,20,Color3.fromRGB(190,175,230),12)
+label("Só funciona nos NPCs que você controla (veja abaixo).",0,244,370,20,Color3.fromRGB(255,200,120),12)
+label("ZERAR VIDA: zera a vida dos NPCs vivos no raio (sem mover eles).",0,204,370,20,Color3.fromRGB(190,175,230),12)
+label("INVENCÍVEL: vida sempre cheia + afasta NPC seu da distância segura.",0,224,370,20,Color3.fromRGB(190,175,230),12)
+local diag=label("👑 controle: medindo...",0,266,370,20,Color3.fromRGB(150,255,200),12)
 
 -- ☠️ KILL AURA v7.5: roda em Heartbeat + Stepped, não depende da vida do NPC (antes ela parava
 -- no 2º frame porque zerava a vida e o próprio filtro "Health>0" tirava o NPC da lista)
@@ -1110,6 +1118,7 @@ local fy=workspace.FallenPartsDestroyHeight
 if type(fy)~="number" or fy~=fy or fy<-1e5 then fy=-1000 end
 return fy-200
 end
+local noCol=setmetatable({},{__mode="k"})
 local function killStep()
 if not AURA.kill then return end
 local root=getRoot()
@@ -1120,28 +1129,62 @@ for _,e in ipairs(listNPCs()) do
 local r=e.r
 if r.Parent and r.Position.Y>vy+60 and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) and owned(r) then
 pcall(function()
-local h=e.h
-if h.Health>0 then
-h.Health=0
-pcall(function() h:ChangeState(Enum.HumanoidStateType.Dead) end)
-end
 r.Anchored=false
+if not noCol[e.m] then
+noCol[e.m]=true
 for _,p in ipairs(e.m:GetDescendants()) do
 if p:IsA("BasePart") then p.CanCollide=false end
 end
-if AURA.mode==1 then
-r.CFrame=r.CFrame-Vector3.new(0,25,0)
-r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
-else
-r.CFrame=CFrame.new(r.Position.X,vy,r.Position.Z)
-r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
 end
+-- v7.8: NÃO zera mais a vida aqui (isso desmontava o NPC e as peças voavam pro lado).
+-- Move o modelo inteiro com X e Z travados: só desce, reto, até o fundo.
+local piv=e.m:GetPivot()
+local y
+if AURA.mode==1 then y=math.max(piv.Position.Y-80,vy) else y=vy end
+e.m:PivotTo(CFrame.new(piv.Position.X,y,piv.Position.Z)*(piv-piv.Position))
+r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
+r.AssemblyAngularVelocity=Vector3.zero
 end)
 end
 end
 end
 RS.Heartbeat:Connect(killStep)
 RS.Stepped:Connect(killStep)
+
+-- 👹 INVENCÍVEL v7.8: (1) mantém a SUA vida cheia e bloqueia o estado de morte no seu lado;
+-- (2) se "distância segura" > 0, NPC que você controla não chega mais perto que isso (eles continuam te vendo, mas não alcançam).
+-- Obs.: se o dano é calculado no servidor e o NPC não é seu, nada disso muda o dano real.
+local function godStep()
+if not AURA.god then return end
+local ch=player.Character
+local hum=ch and ch:FindFirstChildOfClass("Humanoid")
+if hum then
+pcall(function()
+hum:SetStateEnabled(Enum.HumanoidStateType.Dead,false)
+if hum.Health<hum.MaxHealth then hum.Health=hum.MaxHealth end
+end)
+end
+local safe=tonumber(safeBox.Text) or 0
+local root=getRoot()
+if safe<=0 or not root or AURA.pull then return end
+for _,e in ipairs(listNPCs()) do
+local r=e.r
+if r.Parent and e.h.Health>0 and not dormant(e.m,r) and owned(r) then
+local off=r.Position-root.Position
+local d=off.Magnitude
+if d<safe then
+local dir=(d>0.1) and off.Unit or Vector3.new(1,0,0)
+pcall(function()
+local p=e.m:GetPivot()
+e.m:PivotTo(CFrame.new(root.Position+dir*safe)*(p-p.Position))
+r.AssemblyLinearVelocity=Vector3.zero
+end)
+end
+end
+end
+end
+RS.Heartbeat:Connect(godStep)
+RS.Stepped:Connect(godStep)
 
 -- 💥 ZERAR VIDA v7.6: mantém a vida dos NPCs vivos no raio em 0 (refaz se o jogo curar)
 local function zeroStep()
@@ -1213,12 +1256,13 @@ local up=tonumber(upBox.Text) or 3
 local n=0
 for _,e in ipairs(listNPCs()) do
 if n>=80 then break end
-if e.r.Parent and e.h.Health>0 and (e.r.Position-root.Position).Magnitude<=rad and not dormant(e.m,e.r) and owned(e.r) then
+if e.r.Parent and e.h.Health>0 and (e.r.Position-root.Position).Magnitude<=rad+250 and not dormant(e.m,e.r) and owned(e.r) then
 n=n+1
 local ang=n*2.4
 local rr=math.min(1.5*math.sqrt(n-1),6)
 local pos=Vector3.new(a.X+math.cos(ang)*rr,a.Y+up,a.Z+math.sin(ang)*rr)
 pcall(function()
+e.r.Anchored=false
 local piv=e.m:GetPivot()
 e.m:PivotTo(CFrame.new(pos)*(piv-piv.Position))
 e.r.AssemblyLinearVelocity=Vector3.zero
@@ -2258,7 +2302,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.6 carregado")
+print("[SANTIX] v7.8 carregado")
 -- FIM
 
 end)
