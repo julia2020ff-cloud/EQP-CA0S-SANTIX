@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
+-- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 variaveis locais (painel nao abria)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -38,46 +38,46 @@ local old=player.PlayerGui:FindFirstChild("EQPCAOSSANTIX")
 if old then old:Destroy() end
 
 -- ⚙️ CONFIG
-local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
-local WALLPAPER_TRANSPARENCY=0.5
-local FARM_HEIGHT,FARM_DISTANCE=-9,0
-local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
+WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
+WALLPAPER_TRANSPARENCY=0.5
+FARM_HEIGHT,FARM_DISTANCE=-9,0
+CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
 -- 🛑 v7.14: com o FARM ligado, o auto clique e as habilidades PARAM quando não há NPC (depois de 1s) e voltam sozinhos quando um NPC aparece
-local PAUSE_WHEN_NO_NPC=true
-local GATE={farm=false,hasTarget=false,lastT=os.clock()}
+PAUSE_WHEN_NO_NPC=true
+GATE={farm=false,hasTarget=false,lastT=os.clock()}
 local function combatAllowed()
 if not PAUSE_WHEN_NO_NPC or not GATE.farm then return true end
 return GATE.hasTarget or (os.clock()-GATE.lastT)<1
 end
-local SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
-local EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
-local FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
-local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
-local SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
-local SEARCH_MAX=0 -- v7.14: 0 = NÃO anda em espiral (era o que fazia o personagem ficar rodando). Quer a busca de volta? coloque 12.
-local SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
-local PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
-local PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
-local PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
-local OPEN_WORDS={"abrir","open","entrar","enter"} -- texto do botão que abre o portal (pode adicionar mais)
-local SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
-local SCOUT_MAX=10 -- máximo de passos avançando
-local FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de cada toque o script se ajusta sozinho)
-local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
-local SLOT_POS={
+SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
+EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
+FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
+SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
+SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
+SEARCH_MAX=0 -- v7.14: 0 = NÃO anda em espiral (era o que fazia o personagem ficar rodando). Quer a busca de volta? coloque 12.
+SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
+PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
+PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
+PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
+OPEN_WORDS={"abrir","open","entrar","enter"} -- texto do botão que abre o portal (pode adicionar mais)
+SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
+SCOUT_MAX=10 -- máximo de passos avançando
+FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de cada toque o script se ajusta sozinho)
+NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
+SLOT_POS={
 attack=Vector2.new(0.875,0.739),
 skill1=Vector2.new(0.8205,0.609),
 skill2=Vector2.new(0.776,0.762),
 skill3=Vector2.new(0.900,0.553)}
 -- ⏱️ HABILIDADES: as 3 são apertadas juntas, de SKILL_TICK em SKILL_TICK segundos.
 -- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
-local SKILL_TICK=5 -- habilidades a cada 5 segundos
-local SKILL_HOLD=0.1
-local ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
-local OFF=Color3.fromRGB(22,11,46)
-local ON=Color3.fromRGB(125,55,225)
-local ACC=Color3.fromRGB(165,90,255)
-local TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
+SKILL_TICK=5 -- habilidades a cada 5 segundos
+SKILL_HOLD=0.1
+ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
+OFF=Color3.fromRGB(22,11,46)
+ON=Color3.fromRGB(125,55,225)
+ACC=Color3.fromRGB(165,90,255)
+TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
 
 -- 🖼️ INTERFACE
 local gui=Instance.new("ScreenGui")
@@ -85,8 +85,8 @@ gui.Name="EQPCAOSSANTIX"
 gui.ResetOnSpawn=false
 gui.DisplayOrder=100
 gui.Parent=player:WaitForChild("PlayerGui")
-local FULL=UDim2.fromOffset(540,372)
-local MINI=UDim2.fromOffset(540,40)
+FULL=UDim2.fromOffset(540,372)
+MINI=UDim2.fromOffset(540,40)
 
 local function new(class,props,parent)
 local o=Instance.new(class)
@@ -101,7 +101,7 @@ local function stroke(o,th)
 return new("UIStroke",{Color=ACC,Thickness=th or 1.2,Transparency=0.4,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o)
 end
 
-local PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/372,0.6,0.9) -- tamanho do painel (menor em celular)
+PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/372,0.6,0.9) -- tamanho do painel (menor em celular)
 local holder=new("Frame",{Name="Holder",Size=UDim2.fromOffset(540*PS,372*PS),AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0.04,0),BackgroundTransparency=1,Visible=false},gui)
 local panel=new("Frame",{Size=FULL,BackgroundColor3=Color3.fromRGB(16,8,36),BackgroundTransparency=0.03,ClipsDescendants=true},holder)
 new("UIScale",{Scale=PS},panel)
@@ -193,7 +193,7 @@ local targetLabel,statusLabel
 local bindButtons
 
 -- 📏 COLUNA DA DIREITA
-local RX=185
+RX=185
 content=pages.AJUSTES
 local heightBox=box("📏 Altura -100 a 100","0",0,0,175,30)
 local hold,holdConn=false,nil
@@ -324,7 +324,7 @@ return SLOT_POS[k].X*sc.X,SLOT_POS[k].Y*sc.Y
 end
 
 -- ⚔️ AUTO CLIQUE v2 (refeito): acha o botão de ataque pela própria tela, desvia dos botões do script e tem 4 métodos
-local SX={mode=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
+SX={mode=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
 do
 local seq=2
 local held=nil
