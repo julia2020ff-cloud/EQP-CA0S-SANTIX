@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v8.5 (auto ovos com interação + abas EXTRAS + MACROS + RAÇA + -9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
+-- 🔧 EQP CAØS SANTIX v8.4 (abas EXTRAS + MACROS + RAÇA + -9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -116,7 +116,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v8.5</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v8.4</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -2644,27 +2644,93 @@ end
 end)
 
 local fpsSaved,fpsConn={},nil
+local fpsProps={} -- [instância]={propriedade=valor original} pra voltar quando desligar
 local FXC={ParticleEmitter=true,Trail=true,Smoke=true,Fire=true,Sparkles=true,Beam=true}
+local function fpsSet(o,prop,val)
+local t=fpsProps[o]
+if not t then
+t={}
+fpsProps[o]=t
+end
+if t[prop]==nil then t[prop]=o[prop] end
+o[prop]=val
+end
 local function fxOff(o)
 if FXC[o.ClassName] and fpsSaved[o]==nil then fpsSaved[o]=o.Enabled o.Enabled=false end
+-- 🚀 modo "FFlag": tudo vira plástico liso, sem sombra, sem reflexo e sem textura
+local ch=player.Character
+if o:IsA("BasePart") then
+if not o:IsA("Terrain") then
+fpsSet(o,"CastShadow",false)
+fpsSet(o,"Reflectance",0)
+fpsSet(o,"Material",Enum.Material.SmoothPlastic)
+if o:IsA("MeshPart") then fpsSet(o,"RenderFidelity",Enum.RenderFidelity.Performance) end
+end
+elseif (o:IsA("Decal") or o:IsA("Texture")) and not (ch and o:IsDescendantOf(ch)) then
+fpsSet(o,"Transparency",1)
+end
 end
 toggle("🚀 FPS BOOST",X2,rowY(0),function(on)
 if on then
 pcall(function() settings().Rendering.QualityLevel=Enum.QualityLevel.Level01 end)
+pcall(function() settings().Rendering.MeshPartDetailLevel=Enum.MeshPartDetailLevel.Level04 end)
 pcall(function() Lighting.GlobalShadows=false end)
-for _,o in ipairs(workspace:GetDescendants()) do pcall(fxOff,o) end
-for _,o in ipairs(Lighting:GetChildren()) do
+pcall(function()
+fpsSet(Lighting,"EnvironmentDiffuseScale",0)
+fpsSet(Lighting,"EnvironmentSpecularScale",0)
+end)
+pcall(function()
+local tr=workspace.Terrain
+fpsSet(tr,"WaterWaveSize",0)
+fpsSet(tr,"WaterWaveSpeed",0)
+fpsSet(tr,"WaterReflectance",0)
+end)
+for _,o in ipairs(Lighting:GetDescendants()) do
+pcall(function()
+if o:IsA("PostEffect") and fpsSaved[o]==nil then fpsSaved[o]=o.Enabled o.Enabled=false end
+if o:IsA("Atmosphere") then fpsSet(o,"Density",0) end
+end)
+end
+pcall(function()
+for _,o in ipairs(workspace.CurrentCamera:GetChildren()) do
 if o:IsA("PostEffect") and fpsSaved[o]==nil then fpsSaved[o]=o.Enabled o.Enabled=false end
 end
+end)
+-- FFlags de FPS (só em executor que tem setfflag; alguns só pegam depois de reabrir o jogo)
+if setfflag then
+for n,v in pairs({FFlagDisablePostFx="True",FIntRenderShadowIntensity="0",DFFlagTextureQualityOverrideEnabled="True",DFIntTextureQualityOverride="1",FIntFRMMinGrassDistance="0",FIntFRMMaxGrassDistance="0"}) do
+pcall(setfflag,n,v)
+end
+end
 fpsConn=workspace.DescendantAdded:Connect(function(o) pcall(fxOff,o) end)
-say("🚀 efeitos e sombras desligados")
+task.spawn(function()
+local n=0
+for _,o in ipairs(workspace:GetDescendants()) do
+if not fpsConn then return end
+pcall(fxOff,o)
+n=n+1
+if n%400==0 then task.wait() end
+end
+say("🚀 FPS BOOST completo: sem sombra, sem textura, sem efeito")
+end)
+say("🚀 aplicando FPS BOOST...")
 else
 if fpsConn then fpsConn:Disconnect() fpsConn=nil end
 for o,v in pairs(fpsSaved) do pcall(function() o.Enabled=v end) end
 fpsSaved={}
+local old=fpsProps
+fpsProps={}
+task.spawn(function()
+local n=0
+for o,t in pairs(old) do
+for p,v in pairs(t) do pcall(function() o[p]=v end) end
+n=n+1
+if n%400==0 then task.wait() end
+end
+end)
 pcall(function() Lighting.GlobalShadows=true end)
 pcall(function() settings().Rendering.QualityLevel=Enum.QualityLevel.Automatic end)
-say("efeitos restaurados")
+say("efeitos restaurados (FFlags só voltam ao reabrir o jogo)")
 end
 end)
 
@@ -2879,7 +2945,8 @@ root.CFrame=CFrame.new(p+Vector3.new(0,5,0))
 root.AssemblyLinearVelocity=Vector3.zero
 say("📍 fui até "..nome.." ("..best.Name..") — desligue o FARM se ele te puxar de volta")
 end
--- 🥚 v8.5 — AUTO OVOS COM INTERAÇÃO (ovo: chega perto, segura o botão de interação, espera abrir e aí bate; baú e minério seguem como antes)
+-- 🥚 AUTO OVOS COM INTERAÇÃO (ovo e baú: chega perto, segura o botão de interação, espera abrir e aí bate; minério como antes)
+-- 🛡️ NPC vivo tem prioridade: com o FARM ligado ele só vai pra ovo/baú quando não tem NPC, e larga o objeto se um NPC aparecer
 do
 local maxSec=box("⏱ Máx seg por objeto","20",X2,rowY(9),W,32)
 
@@ -2890,10 +2957,11 @@ local eggState="idle"
 local eggStarted=0
 local eggPrompt=nil
 local eggHold=false
-local eggAttackStarted=0
-local eggLastSeen=0
 local eggOriginalHold=nil
 local eggBusy=false
+local useInteract=false
+local scanT,nextPick=0,0
+local openedFlag=false
 
 local function listFor(cat)
     local fl=catFolders[cat]
@@ -2901,6 +2969,14 @@ local function listFor(cat)
         return folderObjs(cat)
     end
     return C[cat]
+end
+
+local function inList(cat,o)
+    if not objOn[cat] then return false end
+    for _,e in ipairs(listFor(cat)) do
+        if e==o then return true end
+    end
+    return false
 end
 
 local function findEggPrompt(obj)
@@ -2925,12 +3001,12 @@ local function findEggPrompt(obj)
     return best
 end
 
-local function pickObj(root,catOnly)
+local function pickObj(root)
     local best,bd=nil,math.huge
     local now=os.clock()
 
     for cat,on in pairs(objOn) do
-        if on and (not catOnly or cat==catOnly) then
+        if on then
             for _,o in ipairs(listFor(cat)) do
                 if o and o.Parent and not (doneT[o] and now-doneT[o]<60) then
                     local pp=posOf(o)
@@ -2972,15 +3048,17 @@ local function restoreAttack()
     curObj=nil
     eggPrompt=nil
     eggState="idle"
+    holdPos=nil -- o farm volta a procurar NPC daqui, sem te puxar pra posição antiga
 end
 
 local function startObject(o)
     curObj=o
     eggStarted=os.clock()
-    eggLastSeen=os.clock()
     eggPrompt=nil
     eggHold=false
     eggBusy=true
+    openedFlag=false
+    scanT=0
     OBJBUSY=true
 
     if not slots.attack.on then
@@ -2990,22 +3068,9 @@ local function startObject(o)
         prevAtk=true
     end
 
-    -- só o que é OVO usa a interação; baú e minério ficam no comportamento antigo
-    local isEgg=false
-    if objOn.egg and o then
-        for _,e in ipairs(listFor("egg")) do
-            if e==o then
-                isEgg=true
-                break
-            end
-        end
-    end
-
-    if isEgg then
-        eggState="approach"
-    else
-        eggState="normal"
-    end
+    -- ovo e baú usam a interação; minério fica no comportamento antigo
+    useInteract=inList("egg",o) or inList("chest",o)
+    eggState=useInteract and "approach" or "normal"
 end
 
 local function objectExpired()
@@ -3035,19 +3100,11 @@ local function holdEggPrompt(prompt)
 
     if not ok and fireproximityprompt then
         pcall(fireproximityprompt,prompt,duration)
-        -- marca como "segurando" senão o estado interact nunca terminava
-        eggHold=true
-        eggOriginalHold=duration
-        return true
     end
 
-    if ok then
-        eggHold=true
-        eggOriginalHold=duration
-        return true
-    end
-
-    return false
+    eggHold=true
+    eggOriginalHold=duration
+    return true
 end
 
 local function eggOpened(obj)
@@ -3071,35 +3128,15 @@ local function eggOpened(obj)
     return false
 end
 
-local function attackEgg()
-    if not curObj or not curObj.Parent then
-        restoreAttack()
-        return
-    end
-
-    if not eggAttackStarted or eggAttackStarted==0 then
-        eggAttackStarted=os.clock()
-    end
-
-    -- O ataque fica ativo enquanto o ovo estiver presente.
-    if not slots.attack.on then
-        pcall(setSlot,"attack",true)
-    end
-
-    eggLastSeen=os.clock()
-end
-
 local function finishObject()
     if curObj then
         doneT[curObj]=os.clock()
     end
 
-    eggAttackStarted=0
     restoreAttack()
 end
 
 local function endBusy()
-    eggAttackStarted=0
     restoreAttack()
 end
 
@@ -3113,6 +3150,14 @@ RS.Heartbeat:Connect(function()
         return
     end
 
+    local now=os.clock()
+
+    -- 🛡️ tem NPC vivo: solta o objeto e deixa o FARM matar (não pula de ala enquanto o NPC não morre)
+    if farm and GATE.hasTarget then
+        if curObj then restoreAttack() end
+        return
+    end
+
     local root=getRoot()
     if not root then return end
 
@@ -3122,6 +3167,12 @@ RS.Heartbeat:Connect(function()
     end
 
     if not curObj then
+        if now<nextPick then return end
+        nextPick=now+0.25
+
+        -- acabou de matar NPC: espera um pouco pra ver se vem outro antes de ir pro objeto
+        if farm and now-GATE.lastT<1.5 then return end
+
         local nextObj=pickObj(root)
 
         if not nextObj then
@@ -3143,103 +3194,92 @@ RS.Heartbeat:Connect(function()
         return
     end
 
-    -- 🥚 ETAPAS DO OVO
+    -- fica em cima do objeto em todas as etapas
+    root.CFrame=CFrame.new(pp+Vector3.new(0,3,0))
+    root.AssemblyLinearVelocity=Vector3.zero
+    root.AssemblyAngularVelocity=Vector3.zero
+
     if eggState=="approach" then
-        root.CFrame=CFrame.new(pp+Vector3.new(0,3,0))
-        root.AssemblyLinearVelocity=Vector3.zero
-        root.AssemblyAngularVelocity=Vector3.zero
+        -- (procura o botão de interação só a cada 0.3s pra não pesar)
+        if now-scanT>=0.3 then
+            scanT=now
+            eggPrompt=findEggPrompt(curObj)
+        end
 
-        eggPrompt=findEggPrompt(curObj)
-
-        if eggPrompt then
+        if eggPrompt and eggPrompt.Parent then
             local part=eggPrompt.Parent
-            local distance=part and part:IsA("BasePart")
+            local distance=part:IsA("BasePart")
                 and (root.Position-part.Position).Magnitude or math.huge
 
             if distance<=12 then
                 eggState="interact"
-                eggStarted=os.clock()
+                eggStarted=now
                 holdEggPrompt(eggPrompt)
             end
-        else
-            -- Sem prompt encontrado: aguarda um pouco e tenta novamente.
-            if os.clock()-eggStarted>5 then
-                eggState="wait_prompt"
-                eggStarted=os.clock()
-            end
-        end
-
-    elseif eggState=="wait_prompt" then
-        root.CFrame=CFrame.new(pp+Vector3.new(0,3,0))
-        root.AssemblyLinearVelocity=Vector3.zero
-
-        eggPrompt=findEggPrompt(curObj)
-
-        if eggPrompt then
-            eggState="interact"
-            eggStarted=os.clock()
-            holdEggPrompt(eggPrompt)
-        elseif os.clock()-eggStarted>5 then
-            -- Não encontrou a interação; marca para tentar outro ovo.
-            finishObject()
+        elseif now-eggStarted>2 then
+            -- sem botão de interação: bate direto (como no v8.4)
+            eggState="attack"
+            pcall(setSlot,"attack",true)
         end
 
     elseif eggState=="interact" then
-        root.CFrame=CFrame.new(pp+Vector3.new(0,3,0))
-        root.AssemblyLinearVelocity=Vector3.zero
-
         if eggPrompt and eggPrompt.Parent then
             local duration=eggOriginalHold or 0.5
 
-            if eggHold and os.clock()-eggStarted>=duration then
+            if eggHold and now-eggStarted>=duration then
                 stopEggHold()
                 eggState="wait_open"
-                eggStarted=os.clock()
+                eggStarted=now
+                scanT=0
             end
         else
             stopEggHold()
             eggState="wait_open"
-            eggStarted=os.clock()
+            eggStarted=now
+            scanT=0
         end
 
     elseif eggState=="wait_open" then
-        root.CFrame=CFrame.new(pp+Vector3.new(0,3,0))
-        root.AssemblyLinearVelocity=Vector3.zero
+        if now-scanT>=0.3 then
+            scanT=now
+            openedFlag=eggOpened(curObj)
+        end
 
-        if eggOpened(curObj) then
+        -- se a abertura não for detectada em 8s, bate mesmo assim pra não travar
+        if openedFlag or now-eggStarted>8 then
             eggState="attack"
-            eggAttackStarted=os.clock()
-            pcall(setSlot,"attack",true)
-        elseif os.clock()-eggStarted>8 then
-            -- Se a abertura não for detectada, tenta atacar para não travar.
-            eggState="attack"
-            eggAttackStarted=os.clock()
             pcall(setSlot,"attack",true)
         end
 
     elseif eggState=="attack" then
-        attackEgg()
-
-        if not curObj.Parent then
-            finishObject()
+        -- o ataque fica ativo enquanto o objeto estiver presente
+        if not slots.attack.on then
+            pcall(setSlot,"attack",true)
         end
-
-    elseif eggState=="normal" then
-        -- Baús e minérios continuam com o comportamento anterior.
-        root.CFrame=CFrame.new(pp+Vector3.new(0,3,0))
-        root.AssemblyLinearVelocity=Vector3.zero
-        root.AssemblyAngularVelocity=Vector3.zero
     end
 end)
 
+local partsCache,partsT,partsCh={},0,nil
 RS.Stepped:Connect(function()
     if not OBJBUSY then return end
 
     local ch=player.Character
     if not ch then return end
 
-    for _,part in ipairs(ch:GetDescendants()) do
-        if part:IsA("BasePart") and part.CanCollide then
+    local now=os.clock()
+    if ch~=partsCh or now-partsT>1 then
+        partsCh=ch
+        partsT=now
+        partsCache={}
+        for _,part in ipairs(ch:GetDescendants()) do
+            if part:IsA("BasePart") then
+                partsCache[#partsCache+1]=part
+            end
+        end
+    end
+
+    for _,part in ipairs(partsCache) do
+        if part.Parent and part.CanCollide then
             part.CanCollide=false
         end
     end
@@ -3638,7 +3678,7 @@ dbg("MACROS ERRO: "..tostring(errM),Color3.fromRGB(255,170,60),8)
 end
 end
 
-print("[SANTIX] v8.5 carregado")
+print("[SANTIX] v8.4 carregado")
 -- FIM
 
 end)
