@@ -1,5 +1,1686 @@
--- 👾 MULTIPLICADOR: toque na pedra, aperte o botão e ele copia o código + multiplica sozinho
-MX={auto=false,busy=false,times=10,delay=0.5,last=nil}
+-- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20: aba 👾 MULTIPLICAR (multiplica a pedra que você tocou)
+local function dbg(msg,color,secs)
+pcall(function()
+local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
+if old then old:Destroy() end
+end)
+local g=Instance.new("ScreenGui")
+g.Name="SANTIXDBG"
+g.DisplayOrder=999
+g.ResetOnSpawn=false
+local l=Instance.new("TextLabel")
+l.Size=UDim2.new(1,-20,0,90)
+l.Position=UDim2.new(0,10,0,40)
+l.BackgroundColor3=Color3.fromRGB(0,0,0)
+l.BackgroundTransparency=0.15
+l.TextColor3=color
+l.TextWrapped=true
+l.TextSize=14
+l.Font=Enum.Font.GothamBold
+l.Text=msg
+l.Parent=g
+local ok=pcall(function() g.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
+if not ok or not g.Parent then
+pcall(function() g.Parent=game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") end)
+end
+if secs then task.delay(secs,function() g:Destroy() end) end
+end
+dbg("SANTIX: iniciando...",Color3.fromRGB(255,255,0),3)
+local ok,err=pcall(function()
+-- 👑 EQP CAØS SANTIX v6.9 (compacto)
+local Players=game:GetService("Players")
+local UIS=game:GetService("UserInputService")
+local RS=game:GetService("RunService")
+local GS=game:GetService("GuiService")
+local VIM=game:GetService("VirtualInputManager")
+local player=Players.LocalPlayer
+local old=player.PlayerGui:FindFirstChild("EQPCAOSSANTIX")
+if old then old:Destroy() end
+
+-- ⚙️ CONFIG
+WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
+WALLPAPER_TRANSPARENCY=0.5
+FARM_HEIGHT,FARM_DISTANCE=-9,0
+CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
+-- 🛑 v7.14: com o FARM ligado, o auto clique e as habilidades PARAM quando não há NPC (depois de 1s) e voltam sozinhos quando um NPC aparece
+PAUSE_WHEN_NO_NPC=true
+GATE={farm=false,hasTarget=false,lastT=os.clock()}
+local function combatAllowed()
+if not PAUSE_WHEN_NO_NPC or not GATE.farm then return true end
+return GATE.hasTarget or (os.clock()-GATE.lastT)<1
+end
+SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
+EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
+FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
+SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
+SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
+SEARCH_MAX=0 -- v7.14: 0 = NÃO anda em espiral (era o que fazia o personagem ficar rodando). Quer a busca de volta? coloque 12.
+SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
+PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
+PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
+PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
+OPEN_WORDS={"abrir","open","entrar","enter"} -- texto do botão que abre o portal (pode adicionar mais)
+SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
+SCOUT_MAX=10 -- máximo de passos avançando
+FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de cada toque o script se ajusta sozinho)
+NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
+SLOT_POS={
+attack=Vector2.new(0.875,0.739),
+skill1=Vector2.new(0.8205,0.609),
+skill2=Vector2.new(0.776,0.762),
+skill3=Vector2.new(0.900,0.553)}
+-- ⏱️ HABILIDADES: as 3 são apertadas juntas, de SKILL_TICK em SKILL_TICK segundos.
+-- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
+SKILL_TICK=5 -- habilidades a cada 5 segundos
+SKILL_HOLD=0.1
+ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
+OFF=Color3.fromRGB(22,11,46)
+ON=Color3.fromRGB(125,55,225)
+ACC=Color3.fromRGB(165,90,255)
+TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
+
+-- 🖼️ INTERFACE
+local gui=Instance.new("ScreenGui")
+gui.Name="EQPCAOSSANTIX"
+gui.ResetOnSpawn=false
+gui.DisplayOrder=100
+gui.Parent=player:WaitForChild("PlayerGui")
+FULL=UDim2.fromOffset(540,372)
+MINI=UDim2.fromOffset(540,40)
+
+local function new(class,props,parent)
+local o=Instance.new(class)
+for k,v in pairs(props) do o[k]=v end
+o.Parent=parent
+return o
+end
+local function round(o,r)
+new("UICorner",{CornerRadius=UDim.new(0,r or 8)},o)
+end
+local function stroke(o,th)
+return new("UIStroke",{Color=ACC,Thickness=th or 1.2,Transparency=0.4,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o)
+end
+
+PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/372,0.6,0.9) -- tamanho do painel (menor em celular)
+local holder=new("Frame",{Name="Holder",Size=UDim2.fromOffset(540*PS,372*PS),AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0.04,0),BackgroundTransparency=1,Visible=false},gui)
+local panel=new("Frame",{Size=FULL,BackgroundColor3=Color3.fromRGB(16,8,36),BackgroundTransparency=0.03,ClipsDescendants=true},holder)
+new("UIScale",{Scale=PS},panel)
+new("UIGradient",{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(34,16,70),Color3.fromRGB(10,5,24))},panel)
+round(panel,18)
+stroke(panel,2).Transparency=0.05
+local hasWp=WALLPAPER_ID~="rbxassetid://0"
+local wallpaper=new("ImageLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Image=WALLPAPER_ID,ImageTransparency=WALLPAPER_TRANSPARENCY,ScaleType=Enum.ScaleType.Crop,ZIndex=0,Visible=hasWp},panel)
+round(wallpaper,16)
+
+-- barra do titulo (arrastar aqui)
+local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
+new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.20</font>',
+Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
+local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
+local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
+new("Frame",{Position=UDim2.new(0,12,1,-1),Size=UDim2.new(1,-24,0,1),BackgroundColor3=ACC,BackgroundTransparency=0.4,BorderSizePixel=0},title)
+
+local body=new("Frame",{Position=UDim2.fromOffset(0,40),Size=UDim2.new(1,0,1,-40),BackgroundTransparency=1},panel)
+local side=new("Frame",{Position=UDim2.fromOffset(10,10),Size=UDim2.fromOffset(140,250),BackgroundTransparency=1},body)
+local pageHolder=new("Frame",{Position=UDim2.fromOffset(160,10),Size=UDim2.fromOffset(370,282),BackgroundTransparency=1},body)
+local foot=new("Frame",{Position=UDim2.new(0,10,1,-34),Size=UDim2.new(1,-20,0,26),BackgroundColor3=OFF,BackgroundTransparency=0.2},body)
+round(foot,13)
+stroke(foot,1)
+local content=body
+
+-- abas laterais
+local tabs,tabOrder={},{}
+local function selectTab(n)
+for k,tb in pairs(tabs) do
+local on=(k==n)
+tb.page.Visible=on
+tb.btn.BackgroundColor3=on and OFF:Lerp(ACC,0.4) or OFF
+tb.bar.Visible=on
+tb.st.Thickness=on and 2 or 1.2
+end
+end
+local function addTab(name,text)
+local i=#tabOrder+1
+table.insert(tabOrder,name)
+local pg=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},pageHolder)
+local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*30),Size=UDim2.new(1,0,0,26),Text=text,Font=Enum.Font.GothamBold,TextSize=12,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
+new("UIPadding",{PaddingLeft=UDim.new(0,12)},b)
+round(b,20)
+local st=stroke(b,1.2)
+local bar=new("Frame",{Position=UDim2.fromOffset(-12,5),Size=UDim2.fromOffset(4,16),BackgroundColor3=ACC,BorderSizePixel=0,Visible=false},b)
+round(bar,2)
+tabs[name]={page=pg,btn=b,bar=bar,st=st}
+b.MouseButton1Click:Connect(function() selectTab(name) end)
+return pg
+end
+local pages={}
+pages.FARM=addTab("FARM","🤖  FARM")
+pages.COMBATE=addTab("COMBATE","⚔️  COMBATE")
+pages.PORTAIS=addTab("PORTAIS","🌀  PORTAIS")
+pages.FORJA=addTab("FORJA","🔨  FORJA")
+pages.MULT=addTab("MULT","👾  MULTIPLICAR")
+pages.AJUSTES=addTab("AJUSTES","⚙️  AJUSTES")
+pages.VISUAL=addTab("VISUAL","🎨  VISUAL")
+pages.AURA=addTab("AURA","💀  AURA")
+selectTab("FARM")
+content=pages.FARM
+
+local function btn(text,x,y,w,h,cb)
+local b=new("TextButton",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),Text=text,TextWrapped=true,TextSize=13,Font=Enum.Font.GothamBold,BackgroundColor3=OFF,TextColor3=Color3.fromRGB(238,228,255)},content)
+round(b,math.min(16,h/2))
+stroke(b,1.2)
+new("UIGradient",{Rotation=90,Color=ColorSequence.new(Color3.fromRGB(255,255,255),Color3.fromRGB(210,200,235))},b)
+b.MouseButton1Click:Connect(cb)
+return b
+end
+local function label(text,x,y,w,h,color,size)
+return new("TextLabel",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),BackgroundTransparency=1,Text=text,Font=Enum.Font.GothamBold,TextSize=size,TextColor3=color,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd},content)
+end
+local function box(ph,text,x,y,w,h)
+local b=new("TextBox",{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h),PlaceholderText=ph,Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.new(1,1,1),PlaceholderColor3=Color3.fromRGB(165,150,195),BackgroundColor3=OFF,ClearTextOnFocus=false},content)
+round(b,math.min(12,h/2))
+stroke(b,1.2)
+return b
+end
+local function getRoot()
+local c=player.Character
+return c and c:FindFirstChild("HumanoidRootPart")
+end
+local function npcRootOf(n)
+return n and (n:FindFirstChild("HumanoidRootPart") or n.PrimaryPart or n:FindFirstChildWhichIsA("BasePart"))
+end
+local targetLabel,statusLabel
+local bindButtons
+
+-- 📏 COLUNA DA DIREITA
+RX=185
+content=pages.AJUSTES
+local heightBox=box("📏 Altura -100 a 100","0",0,0,175,30)
+local hold,holdConn=false,nil
+
+btn("📏 APLICAR ALTURA",RX,0,175,30,function()
+local v,root=tonumber(heightBox.Text),getRoot()
+if not v or not root then return end
+local y=root.Position.Y+math.clamp(v,-100,100)
+hold=true
+if holdConn then holdConn:Disconnect() end
+holdConn=RS.Heartbeat:Connect(function()
+local r=getRoot()
+if not hold or not r then return end
+r.CFrame=CFrame.new(r.Position.X,y,r.Position.Z)
+r.AssemblyLinearVelocity=Vector3.zero
+end)
+end)
+
+btn("⬆️ SUBIR +10",0,40,175,30,function()
+local r=getRoot()
+if r then
+hold=false
+r.CFrame=r.CFrame+Vector3.new(0,10,0)
+end
+end)
+
+btn("🏔️ DETECTAR SOLO",RX,40,175,30,function()
+local r,ch=getRoot(),player.Character
+if not r or not ch then return end
+local p=RaycastParams.new()
+p.FilterType=Enum.RaycastFilterType.Exclude
+p.FilterDescendantsInstances={ch}
+local res=workspace:Raycast(r.Position,Vector3.new(0,-500,0),p)
+if res then
+hold=false
+r.CFrame=CFrame.new(r.Position.X,res.Position.Y+5,r.Position.Z)
+end
+end)
+
+btn("🔄 ZERAR / RECUPERAR",0,80,175,30,function()
+hold=false
+if holdConn then
+holdConn:Disconnect()
+holdConn=nil
+end
+local r=getRoot()
+if r then r.AssemblyLinearVelocity=Vector3.zero end
+end)
+
+btn("📍 CENTRALIZAR",RX,80,175,30,function()
+local r=getRoot()
+if r then r.CFrame=CFrame.new(r.Position) end
+end)
+
+content=pages.FARM
+local fhBox=box("⬇️ Altura do farm",tostring(FARM_HEIGHT),0,76,175,30)
+local fdBox=box("↔️ Distância do farm",tostring(FARM_DISTANCE),RX,76,175,30)
+
+-- 🖱️ ABA COMBATE: MESTRE + QUADRADOS
+content=pages.COMBATE
+local master=false
+local masterBtn
+local function setMaster(v)
+master=v
+masterBtn.Text=v and "▶️ INICIAR: ON" or "▶️ INICIAR: OFF"
+masterBtn.BackgroundColor3=v and ON or OFF
+end
+masterBtn=btn("▶️ INICIAR: OFF",0,0,175,32,function()
+setMaster(not master)
+end)
+
+local order={"attack","skill1","skill2","skill3"}
+local slots={
+attack={label="🖱️\nAUTO CLIQUE",x=0,y=42},
+skill2={label="🌀\nHABILIDADE 2",x=92,y=42},
+skill1={label="⚡\nHABILIDADE 3",x=0,y=100},
+skill3={label="💥\nHABILIDADE 4",x=92,y=100}}
+
+local refreshAC,showTap,bindAttack
+local acCount,lastAB=0,-99
+local function setSlot(k,v)
+slots[k].on=v
+slots[k].ui.BackgroundColor3=v and ACC or OFF
+if k=="attack" and refreshAC then refreshAC() end
+end
+for _,k in ipairs(order) do
+local s=slots[k]
+s.on=false
+s.ui=btn(s.label,s.x,s.y,82,52,function()
+setSlot(k,not s.on)
+end)
+s.ui.TextSize=10
+end
+
+local function pressAt(x,y,h,id)
+return pcall(function()
+if UIS.TouchEnabled then
+VIM:SendTouchEvent(id or 1,0,x,y)
+task.wait(h or 0.03)
+VIM:SendTouchEvent(id or 1,2,x,y)
+else
+VIM:SendMouseButtonEvent(x,y,0,true,game,0)
+task.wait(h or 0.03)
+VIM:SendMouseButtonEvent(x,y,0,false,game,0)
+end
+end)
+end
+
+local function centerOf(o)
+local sg=o:FindFirstAncestorOfClass("ScreenGui")
+local ins=(sg and sg.IgnoreGuiInset) and Vector2.zero or GS:GetGuiInset()
+return o.AbsolutePosition+o.AbsoluteSize/2+ins
+end
+local function slotPos(k,noAt)
+if slots[k].pos then return slots[k].pos.X,slots[k].pos.Y end
+local a=(not noAt) and slots[k].at
+if a and a.Parent then
+local c=centerOf(a)
+return c.X,c.Y
+end
+local b=slots[k].bound
+if b and b.Parent then
+local c=b.AbsolutePosition+b.AbsoluteSize/2+GS:GetGuiInset()
+return c.X,c.Y
+end
+local sc=workspace.CurrentCamera.ViewportSize
+return SLOT_POS[k].X*sc.X,SLOT_POS[k].Y*sc.Y
+end
+
+-- ⚔️ AUTO CLIQUE v2 (refeito): acha o botão de ataque pela própria tela, desvia dos botões do script e tem 4 métodos
+SX={mode=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
+do
+local seq=2
+local held=nil
+
+local function fakeIn(state,x,y)
+return {UserInputType=Enum.UserInputType.Touch,UserInputState=state,Position=Vector3.new(x,y,0),KeyCode=Enum.KeyCode.Unknown,Delta=Vector3.new(0,0,0)}
+end
+
+-- dispara um sinal do botão (firesignal ou getconnections, o que o executor tiver)
+local function sig(b,name,...)
+local ok,s=pcall(function() return b[name] end)
+if not ok or not s then return end
+local args=table.pack(...)
+if firesignal then
+pcall(function() firesignal(s,table.unpack(args,1,args.n)) end)
+elseif getconnections then
+pcall(function()
+for _,c in ipairs(getconnections(s)) do c:Fire(table.unpack(args,1,args.n)) end
+end)
+end
+end
+
+-- se um botão do script (AUTO ou bolinha) estiver em cima do ⚔️, ele sai do caminho
+local function dodge(o)
+for i,f in ipairs(SX.floats) do
+if f==o or o:IsDescendantOf(f) then
+f.Position=UDim2.new(0,14,0.45,i==1 and -56 or 0)
+return true
+end
+end
+return false
+end
+
+-- onde apertar: posição do ⚔️ + o botão do jogo que está de verdade ali + o que está cobrindo
+function SX.aim()
+local x,y=slotPos("attack")
+local objs={}
+pcall(function() objs=player.PlayerGui:GetGuiObjectsAtPosition(x,y-GS:GetGuiInset().Y) end)
+local tb,area,cov,seen=nil,math.huge,nil,false
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then
+if not seen and not cov then cov=o end
+else
+seen=true
+local b=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton")
+if b then
+local a=b.AbsoluteSize.X*b.AbsoluteSize.Y
+if a<area then tb,area=b,a end
+end
+end
+end
+return x,y,tb,cov
+end
+
+-- botão do jogo que está embaixo de (x,y) (ignora os botões do script)
+function SX.btnUnder(x,y)
+local objs={}
+pcall(function() objs=player.PlayerGui:GetGuiObjectsAtPosition(x,y-GS:GetGuiInset().Y) end)
+local tb,area=nil,math.huge
+for _,o in ipairs(objs) do
+if not o:IsDescendantOf(gui) then
+local b=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton")
+if b then
+local a=b.AbsoluteSize.X*b.AbsoluteSize.Y
+if a<area then tb,area=b,a end
+end
+end
+end
+return tb
+end
+function SX.fire(b,x,y)
+local gy=y-GS:GetGuiInset().Y
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+
+local function tap(x,y,hold)
+pcall(function()
+if UIS.TouchEnabled then
+seq=seq%5+3
+local id=seq
+VIM:SendTouchEvent(id,0,x,y)
+task.wait(hold)
+VIM:SendTouchEvent(id,2,x,y)
+else
+VIM:SendMouseButtonEvent(x,y,0,true,game,0)
+task.wait(hold)
+VIM:SendMouseButtonEvent(x,y,0,false,game,0)
+end
+end)
+end
+
+function SX.attackOnce()
+local x,y,tb,cov=SX.aim()
+if cov then dodge(cov) end
+local m=SX.mode
+if m==1 or m==3 then
+local b=tb or slots.attack.bound
+if b and b.Parent then
+local gy=y-GS:GetGuiInset().Y
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+end
+if m~=3 then tap(x,y,ATTACK_HOLD) end
+local ch=player.Character
+local tool=ch and ch:FindFirstChildOfClass("Tool")
+if tool then pcall(function() tool:Activate() end) end
+end
+
+-- método SEGURAR: mantém o dedo apertado no ⚔️ (jogos que atacam enquanto segura)
+function SX.holdStop()
+local h=held
+if not h then return end
+held=nil
+pcall(function()
+if h.touch then
+VIM:SendTouchEvent(2,2,h.x,h.y)
+else
+VIM:SendMouseButtonEvent(h.x,h.y,0,false,game,0)
+end
+end)
+end
+
+function SX.holdTick()
+local x,y,tb,cov=SX.aim()
+if cov then dodge(cov) end
+if held and (math.abs(held.x-x)>3 or math.abs(held.y-y)>3) then SX.holdStop() end
+pcall(function()
+if UIS.TouchEnabled then
+if not held then
+held={x=x,y=y,touch=true}
+VIM:SendTouchEvent(2,0,x,y)
+else
+VIM:SendTouchEvent(2,1,x,y)
+end
+elseif not held then
+held={x=x,y=y}
+VIM:SendMouseButtonEvent(x,y,0,true,game,0)
+end
+end)
+acCount=acCount+1
+if showTap then showTap(x,y) end
+end
+
+-- ⚡ EXTREMO: dispara N ataques de uma vez (so sinais + Tool:Activate, sem esperar toque)
+function SX.burst(n)
+local x,y,tb,cov=SX.aim()
+if cov then dodge(cov) end
+local b=tb or slots.attack.bound
+local gy=y-GS:GetGuiInset().Y
+local ch=player.Character
+local tool=ch and ch:FindFirstChildOfClass("Tool")
+for _=1,n do
+if b and b.Parent then
+sig(b,"MouseButton1Down",x,gy)
+sig(b,"InputBegan",fakeIn(Enum.UserInputState.Begin,x,gy),false)
+sig(b,"MouseButton1Up",x,gy)
+sig(b,"InputEnded",fakeIn(Enum.UserInputState.End,x,gy),false)
+sig(b,"MouseButton1Click")
+sig(b,"Activated",fakeIn(Enum.UserInputState.End,x,gy),1)
+end
+if tool then pcall(function() tool:Activate() end) end
+end
+acCount=acCount+n
+if showTap then showTap(x,y) end
+end
+
+-- relatório pro botão TESTAR
+function SX.report()
+local x,y,tb,cov=SX.aim()
+local s=string.format("⚔️ (%d,%d) • botão: %s • por cima: %s • %s",x,y,tb and tb.Name or "nenhum",cov and "SCRIPT" or "livre",SX.names[SX.mode])
+print("[SANTIX] "..s)
+return s,x,y
+end
+end
+
+local findUltBtn
+local function pressSlot(k)
+local x,y=slotPos(k)
+if k=="attack" then
+acCount=acCount+1
+if showTap then showTap(x,y) end
+end
+if k~="attack" then
+-- bolinha colocada: acha o botão do jogo embaixo dela e toca no centro dele
+local under=slots[k].pos and SX.btnUnder(x,y)
+if under and under.Parent then
+local c=centerOf(under)
+if (c-Vector2.new(x,y)).Magnitude<120 then x,y=c.X,c.Y end
+end
+if k=="skill3" then
+pressAt(x,y,ULT_HOLD)
+local ub=under or ((not slots[k].pos) and findUltBtn and findUltBtn())
+if ub and ub.Parent then SX.fire(ub,x,y) end
+else
+pressAt(x,y,SKILL_HOLD)
+local sb=under or ((not slots[k].pos) and slots[k].bound)
+if sb and sb.Parent then SX.fire(sb,x,y) end
+end
+return
+end
+SX.attackOnce()
+end
+
+-- 🔒 um toque de cada vez (ataque e habilidades nunca se atropelam)
+local busy=false
+local function locked(k)
+while busy do task.wait(0.01) end
+busy=true
+pcall(pressSlot,k)
+busy=false
+end
+
+local forgeActive=false
+-- ⚔️ AUTO CLIQUE (sem parar; no celular usa um toque próprio, então as habilidades não travam o ataque)
+task.spawn(function()
+while gui.Parent do
+if slots.attack.on and not forgeActive and SPEED_MODE=="normal" and combatAllowed() then
+if bindAttack and not slots.attack.pos and not (slots.attack.at and slots.attack.at.Parent) and os.clock()-lastAB>10 then
+lastAB=os.clock()
+pcall(bindAttack)
+end
+if SX.mode==4 then
+pcall(SX.holdTick)
+elseif UIS.TouchEnabled then
+pcall(pressSlot,"attack")
+else
+locked("attack")
+end
+else
+SX.holdStop()
+end
+task.wait(CLICK_DELAY)
+end
+SX.holdStop()
+end)
+
+-- ⚡ AUTO CLIQUE EXTREMO: cada frame dispara (CPS / fps) cliques; 1 toque real a cada 0.15s
+task.spawn(function()
+local acc,lastReal=0,0
+while gui.Parent do
+local dt=RS.Heartbeat:Wait()
+if slots.attack.on and not forgeActive and SPEED_MODE=="extremo" and combatAllowed() then
+if bindAttack and not slots.attack.pos and not (slots.attack.at and slots.attack.at.Parent) and os.clock()-lastAB>10 then
+lastAB=os.clock()
+pcall(bindAttack)
+end
+acc=acc+EXTREME_CPS*math.min(dt,0.1)
+local n=math.min(math.floor(acc),40)
+acc=acc-n
+if n>0 then pcall(SX.burst,n) end
+if os.clock()-lastReal>0.15 then
+lastReal=os.clock()
+task.spawn(function() pcall(SX.attackOnce) end)
+end
+else
+acc=0
+end
+end
+end)
+
+-- 🔥 HABILIDADES (todas juntas, na mesma hora)
+task.spawn(function()
+while gui.Parent do
+if master and not forgeActive and combatAllowed() then
+for _,k in ipairs({"skill3","skill2","skill1"}) do
+if slots[k].on then
+locked(k)
+task.wait(0.05)
+end
+end
+end
+task.wait(SKILL_TICK)
+end
+end)
+
+local function visible(o)
+while o and o~=player.PlayerGui do
+if o:IsA("GuiObject") and not o.Visible then return false end
+if o:IsA("ScreenGui") and not o.Enabled then return false end
+o=o.Parent
+end
+return true
+end
+
+local ultBtn,lastUltScan=nil,-99
+findUltBtn=function()
+if ultBtn and ultBtn.Parent then return ultBtn end
+ultBtn=nil
+if os.clock()-lastUltScan<10 then return nil end
+lastUltScan=os.clock()
+local sc=workspace.CurrentCamera.ViewportSize
+local inset=GS:GetGuiInset()
+local best,bd=nil,0.05
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not o:IsDescendantOf(gui) and o.AbsoluteSize.X>=30 and o.AbsoluteSize.X<=250 and visible(o) then
+local c=o.AbsolutePosition+o.AbsoluteSize/2+inset
+local d=(Vector2.new(c.X/sc.X,c.Y/sc.Y)-SLOT_POS.skill3).Magnitude
+if d<bd then
+best=o
+bd=d
+end
+end
+end
+ultBtn=best
+if best then print("[SANTIX] ulti =",best:GetFullName()) end
+return best
+end
+
+function bindButtons()
+local sc=workspace.CurrentCamera.ViewportSize
+local inset=GS:GetGuiInset()
+local touch=player.PlayerGui:FindFirstChild("TouchGui")
+local list={}
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not o:IsDescendantOf(gui)
+and not (touch and o:IsDescendantOf(touch))
+and o.AbsoluteSize.X>=30 and visible(o) then
+table.insert(list,o)
+end
+end
+local found=0
+for _,k in ipairs(order) do
+local best,bd=nil,math.huge
+for _,o in ipairs(list) do
+local c=o.AbsolutePosition+o.AbsoluteSize/2+inset
+local d=(Vector2.new(c.X/sc.X,c.Y/sc.Y)-SLOT_POS[k]).Magnitude
+if d<bd then
+best=o
+bd=d
+end
+end
+if best and bd<0.08 then
+slots[k].bound=best
+found=found+1
+print("[SANTIX] "..k.." =",best:GetFullName())
+end
+end
+return found
+end
+
+bindAttack=function()
+local sc=workspace.CurrentCamera.ViewportSize
+local touch=player.PlayerGui:FindFirstChild("TouchGui")
+local best,bd=nil,0.06
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not o:IsDescendantOf(gui)
+and not (touch and o:IsDescendantOf(touch))
+and o.AbsoluteSize.X>=30 and o.AbsoluteSize.X<=250 and visible(o) then
+local c=centerOf(o)
+local d=(Vector2.new(c.X/sc.X,c.Y/sc.Y)-SLOT_POS.attack).Magnitude
+if d<bd then
+best=o
+bd=d
+end
+end
+end
+if best then
+if slots.attack.at~=best then print("[SANTIX] botão de ataque =",best:GetFullName()) end
+slots.attack.at=best
+end
+return best
+end
+
+btn("🔍 AJUSTAR BOTÕES",RX,0,175,32,function()
+statusLabel.Text="🔍 ajustei "..bindButtons().."/4 botões"
+end)
+
+local capturing=false
+local capBtn
+local function capReset()
+capturing=false
+capBtn.Text="🎯 CAPTURAR ⚔️"
+capBtn.BackgroundColor3=OFF
+end
+capBtn=btn("🎯 CAPTURAR ⚔️",RX,40,175,32,function()
+if capturing then
+capReset()
+return
+end
+capturing=true
+capBtn.Text="👆 TOQUE NO ⚔️ DO JOGO"
+capBtn.BackgroundColor3=ACC
+end)
+
+UIS.InputBegan:Connect(function(i)
+if not capturing then return end
+local t=i.UserInputType
+if t~=Enum.UserInputType.Touch and t~=Enum.UserInputType.MouseButton1 then return end
+local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then return end
+end
+slots.attack.pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
+local o=objs[1]
+if o then
+slots.attack.bound=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton") or o
+end
+print("[SANTIX] ataque capturado em",slots.attack.pos)
+statusLabel.Text="✅ ataque capturado"
+capReset()
+end)
+
+-- 🎯 CAPTURAR HABILIDADES (toque em cada botão do jogo)
+local capSeq={"skill2","skill1","skill3"}
+local capNames={skill2="HABILIDADE 2",skill1="HABILIDADE 3",skill3="HABILIDADE 4"}
+local capIdx=0
+local capSkBtn
+capSkBtn=btn("🎯 CAPTURAR HABS",RX,80,175,32,function()
+capIdx=1
+capSkBtn.Text="👆 TOQUE: "..capNames[capSeq[1]]
+capSkBtn.BackgroundColor3=ACC
+end)
+UIS.InputBegan:Connect(function(i)
+if capIdx==0 then return end
+local t=i.UserInputType
+if t~=Enum.UserInputType.Touch and t~=Enum.UserInputType.MouseButton1 then return end
+local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then return end
+end
+local k=capSeq[capIdx]
+slots[k].pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
+print("[SANTIX] "..k.." capturado em",slots[k].pos)
+capIdx=capIdx+1
+if capIdx>#capSeq then
+capIdx=0
+capSkBtn.Text="🎯 CAPTURAR HABS"
+capSkBtn.BackgroundColor3=OFF
+statusLabel.Text="✅ habilidades capturadas"
+else
+capSkBtn.Text="👆 TOQUE: "..capNames[capSeq[capIdx]]
+end
+end)
+
+-- 🎯 CAPTURAR SÓ A ULTI (um toque no punho)
+local capUlt=false
+local capUltBtn
+capUltBtn=btn("🎯 CAPTURAR ULTI",RX,120,175,32,function()
+capUlt=true
+capUltBtn.Text="👆 TOQUE NO PUNHO"
+capUltBtn.BackgroundColor3=ACC
+end)
+UIS.InputBegan:Connect(function(i)
+if not capUlt then return end
+local t=i.UserInputType
+if t~=Enum.UserInputType.Touch and t~=Enum.UserInputType.MouseButton1 then return end
+local objs=player.PlayerGui:GetGuiObjectsAtPosition(i.Position.X,i.Position.Y)
+for _,o in ipairs(objs) do
+if o:IsDescendantOf(gui) then return end
+end
+slots.skill3.pos=Vector2.new(i.Position.X,i.Position.Y)+GS:GetGuiInset()
+capUlt=false
+capUltBtn.Text="🎯 CAPTURAR ULTI"
+capUltBtn.BackgroundColor3=OFF
+statusLabel.Text="✅ ulti capturada"
+end)
+
+-- 🤖 AUTO FARM
+local target,enemies,farm,lastPos=nil,0,false,nil
+local prevMaster,prevSlots=false,{}
+local lastModel,idle,surfaced=nil,0,false
+local groundY=nil
+local lastGoodY=nil -- v7.13: última altura segura do farm
+local AURA={kill=false,pull=false,zero=false,god=false,hover=false,mode=1,anchor=nil} -- v7.15: declarada AQUI (fora do bloco da aba AURA) pra o farm enxergar; antes ficava presa dentro do bloco e o farm dava erro e não te levava pro -9
+local gCand,gCandN,gTgt=nil,0,nil -- chão "firme": ignora saltos rápidos causados por efeitos
+local holdPos=nil
+local groundTarget,lastGT=nil,0
+local searchSteps,searchCenter,portalTried=0,nil,false
+
+-- 🏔️ chão de verdade: ignora efeitos de habilidade, partes sem colisão e qualquer modelo com Humanoid
+local function isSolid(p)
+if not p.CanCollide or p.Transparency>=0.95 then return false end
+if p.Size.X*p.Size.Z<4 then return false end
+local m=p:FindFirstAncestorOfClass("Model")
+while m do
+if m:FindFirstChildOfClass("Humanoid") then return false end
+m=m:FindFirstAncestorOfClass("Model")
+end
+return true
+end
+local function findGround(origin,model)
+local ex={model}
+if player.Character then table.insert(ex,player.Character) end
+local rp=RaycastParams.new()
+rp.FilterType=Enum.RaycastFilterType.Exclude
+for _=1,10 do
+rp.FilterDescendantsInstances=ex
+local r=workspace:Raycast(origin,Vector3.new(0,-400,0),rp)
+if not r then return nil end
+if isSolid(r.Instance) then return r.Position.Y end
+table.insert(ex,r.Instance)
+end
+return nil
+end
+
+-- 🌀 AUTO PORTAIS
+local autoPortal=false
+local portalState,portalT,scoutSteps=nil,0,0
+local portalCand,promptTries,lastOpen=nil,0,-99
+local failedPortals={}
+local portalMsg={search="🌀 procurando portal",wait="🌀 abrindo o portal",scout="🧭 avançando p/ achar NPC"}
+local function nameMatch(t)
+t=string.lower(tostring(t or ""))
+for _,n in ipairs(PORTAL_NAMES) do
+if string.find(t,n,1,true) then return true end
+end
+return false
+end
+local function ancMatch(o)
+local a=o
+for _=1,3 do
+if not a or a==workspace then return false end
+if nameMatch(a.Name) then return true end
+a=a.Parent
+end
+return false
+end
+local function scanPortals()
+local root=getRoot()
+local list={}
+if not root then return list end
+local ch=player.Character
+for _,o in ipairs(workspace:GetDescendants()) do
+local part,prompt,named
+if o:IsA("ProximityPrompt") then
+local pp=o.Parent
+if pp and pp:IsA("BasePart") and o.Enabled then
+part,prompt=pp,o
+named=nameMatch(o.ObjectText) or nameMatch(o.ActionText) or ancMatch(pp)
+end
+elseif o:IsA("BasePart") and ancMatch(o) then
+part=o
+named=true
+end
+if part and not failedPortals[part] and not (ch and part:IsDescendantOf(ch)) then
+local m=part:FindFirstAncestorOfClass("Model")
+if not (m and m:FindFirstChildOfClass("Humanoid")) then
+local tier
+if prompt then tier=named and 1 or 2
+elseif part:FindFirstChildOfClass("TouchInterest") then tier=1
+else tier=3 end
+local d=(root.Position-part.Position).Magnitude
+if tier~=2 or d<=250 then
+table.insert(list,{part=part,prompt=prompt,tier=tier,dist=d})
+end
+end
+end
+end
+table.sort(list,function(a,b)
+if a.tier~=b.tier then return a.tier<b.tier end
+return a.dist<b.dist
+end)
+return list
+end
+local function textMatch(t,words)
+for _,w in ipairs(words) do
+if string.find(t,w,1,true) then return true end
+end
+return false
+end
+-- procura na tela o botão "Abrir" (texto curto, visível)
+local function findOpenButton()
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if (o:IsA("TextButton") or o:IsA("TextLabel")) and not o:IsDescendantOf(gui) and visible(o) then
+local t=string.lower((string.gsub(o.Text,"<[^>]+>","")))
+if #t>0 and #t<=14 and textMatch(t,OPEN_WORDS) then
+local b=o:IsA("GuiButton") and o or o:FindFirstAncestorWhichIsA("GuiButton") or o
+if b.AbsoluteSize.X>0 then return b end
+end
+end
+end
+return nil
+end
+local function clickGui(o)
+if o:FindFirstAncestorOfClass("ScreenGui") then
+local c=o.AbsolutePosition+o.AbsoluteSize/2+GS:GetGuiInset()
+pressAt(c.X,c.Y,0.08,3)
+end
+if firesignal and o:IsA("GuiButton") then
+for _,sig in ipairs({"Activated","MouseButton1Click","MouseButton1Down","MouseButton1Up"}) do
+pcall(function() firesignal(o[sig]) end)
+end
+end
+print("[SANTIX] abrir clicado:",o:GetFullName())
+end
+-- aperta o botão de interação (a mãozinha) do portão
+local function firePrompt(p)
+pcall(function()
+p.HoldDuration=0
+p.RequiresLineOfSight=false
+p.MaxActivationDistance=math.max(p.MaxActivationDistance,30)
+end)
+for _=1,3 do
+if fireproximityprompt then
+pcall(fireproximityprompt,p)
+else
+pcall(function()
+p:InputHoldBegin()
+task.wait(0.1)
+p:InputHoldEnd()
+end)
+end
+task.wait(0.2)
+end
+end
+local function usePortal(c)
+local r=getRoot()
+if not r then return end
+hold=false
+holdPos=nil
+r.CFrame=c.part.CFrame+Vector3.new(0,3,0)
+r.AssemblyLinearVelocity=Vector3.zero
+task.wait(0.3)
+failedPortals[c.part]=true
+if c.prompt then firePrompt(c.prompt) end
+if firetouchinterest then
+pcall(function()
+firetouchinterest(r,c.part,0)
+task.wait(0.1)
+firetouchinterest(r,c.part,1)
+end)
+end
+print("[SANTIX] portal usado:",c.part:GetFullName())
+end
+
+-- 💤 v7.6: NPC "dormindo" = ainda não nasceu (raiz ancorada ou nenhuma parte visível). Não adianta bater nele.
+-- v7.9: NPCs que a aura já jogou pro fundo (guarda o Y limite: abaixo dele = afundado)
+local sunkSet=setmetatable({},{__mode="k"})
+local SKIP_DORMANT=false -- true = ignora NPC que ainda não nasceu (desligado por padrão: era o que quebrava a aura/puxar)
+local visCache=setmetatable({},{__mode="k"})
+local function hasVisible(m)
+local c=visCache[m]
+local now=os.clock()
+if c and now-c.t<1 then return c.v end
+local v=false
+for _,p in ipairs(m:GetDescendants()) do
+if p:IsA("BasePart") and p.Transparency<0.9 then
+v=true
+break
+end
+end
+visCache[m]={t=now,v=v}
+return v
+end
+local function dormant(m,r)
+if not SKIP_DORMANT then return false end
+if r.Anchored then return true end
+return not hasVisible(m)
+end
+
+local function scan(containers)
+local root=getRoot()
+if not root then return nil,0 end
+local ch=player.Character
+local best,bd,count,seen=nil,math.huge,0,{}
+for _,c in ipairs(containers) do
+for _,h in ipairs(c:GetDescendants()) do
+if h:IsA("Humanoid") and h.Health>0 then
+local m=h.Parent
+if m and m:IsA("Model") and not seen[m] and m~=ch
+and not (ch and m:IsDescendantOf(ch))
+and not Players:GetPlayerFromCharacter(m) then
+seen[m]=true
+local r=npcRootOf(m)
+local lim=sunkSet[m]
+if r and not dormant(m,r) and not (lim and r.Position.Y<lim) then
+count=count+1
+local d=(root.Position-r.Position).Magnitude
+if d<bd then
+best=m
+bd=d
+end
+end
+end
+end
+end
+end
+return best,count
+end
+
+local function findTarget()
+local cs={}
+for _,n in ipairs(NPC_FOLDERS) do
+local f=workspace:FindFirstChild(n)
+if f then table.insert(cs,f) end
+end
+local m,c
+if #cs>0 then m,c=scan(cs) end
+if not m then m,c=scan({workspace}) end
+return m,c or 0
+end
+
+do
+-- 💀 ABA AURA: KILL AURA (derruba/mata NPCs perto) + PUXAR NPCs pra cima de você
+local ONLY_OWNED=false -- v7.13: desligado de novo (como na v7.8, que matava o boss). v7.10 era: LIGADO por padrão. NPC que você não controla só some do SEU lado, continua vivo no servidor e te bate invisível. Botão 🎯 na aba AURA liga/desliga.
+local AURA_MODES={"DERRUBAR","VOID"}
+local npcCache,npcCacheT={},0
+local function listNPCs()
+if os.clock()-npcCacheT<0.15 then return npcCache end
+npcCacheT=os.clock()
+local function collect(cs,list)
+local seen,ch={},player.Character
+for _,c in ipairs(cs) do
+for _,h in ipairs(c:GetDescendants()) do
+if h:IsA("Humanoid") then
+local m=h.Parent
+if m and m:IsA("Model") and not seen[m] and m~=ch and not (ch and m:IsDescendantOf(ch)) and not Players:GetPlayerFromCharacter(m) then
+seen[m]=true
+local r=npcRootOf(m)
+if r then table.insert(list,{m=m,h=h,r=r}) end -- v7.5: não filtra por vida (a aura zera a vida só no seu lado)
+end
+end
+end
+end
+end
+local cs={}
+for _,n in ipairs(NPC_FOLDERS) do
+local f=workspace:FindFirstChild(n)
+if f then table.insert(cs,f) end
+end
+local list={}
+if #cs>0 then collect(cs,list) end
+if #list==0 then collect({workspace},list) end
+npcCache=list
+return list
+end
+-- tenta ganhar o controle dos NPCs perto (sem isso o jogo pode ignorar o que o script faz com eles)
+local function takeOwnership()
+pcall(function() if setsimulationradius then setsimulationradius(math.huge,math.huge) end end)
+pcall(function()
+if sethiddenproperty then
+sethiddenproperty(player,"SimulationRadius",math.huge)
+sethiddenproperty(player,"MaximumSimulationRadius",math.huge)
+end
+end)
+pcall(function() player.SimulationRadius=math.huge end)
+pcall(function() player.MaximumSimulationRadius=math.huge end)
+end
+
+content=pages.AURA
+local killBtn,pullBtn,aModeBtn
+killBtn=btn("☠️ KILL AURA: OFF",0,0,175,32,function()
+AURA.kill=not AURA.kill
+killBtn.Text=AURA.kill and "☠️ KILL AURA: ON" or "☠️ KILL AURA: OFF"
+killBtn.BackgroundColor3=AURA.kill and ON or OFF
+if AURA.kill then takeOwnership() end
+end)
+aModeBtn=btn("🎯 MODO: "..AURA_MODES[AURA.mode],RX,0,175,32,function()
+AURA.mode=AURA.mode%#AURA_MODES+1
+aModeBtn.Text="🎯 MODO: "..AURA_MODES[AURA.mode]
+end)
+pullBtn=btn("🧲 PUXAR NPCs: OFF",0,40,175,32,function()
+AURA.pull=not AURA.pull
+AURA.anchor=nil
+pullBtn.Text=AURA.pull and "🧲 PUXAR NPCs: ON" or "🧲 PUXAR NPCs: OFF"
+pullBtn.BackgroundColor3=AURA.pull and ON or OFF
+if AURA.pull then takeOwnership() end
+end)
+local radBox=box("📏 Raio (studs)","150",RX,40,175,32)
+local upBox=box("⬆️ Altura do NPC (acima do chão)","3",0,80,175,32)
+local zeroBtn
+local godBtn,safeBox
+godBtn=btn("👹 INVENCÍVEL: OFF",0,120,175,32,function()
+AURA.god=not AURA.god
+godBtn.Text=AURA.god and "👹 INVENCÍVEL: ON" or "👹 INVENCÍVEL: OFF"
+godBtn.BackgroundColor3=AURA.god and ON or OFF
+if AURA.god then takeOwnership() end
+end)
+safeBox=box("🛡️ Distância segura (0 = só vida cheia)","0",RX,120,175,32)
+zeroBtn=btn("💥 ZERAR VIDA: OFF",RX,80,175,32,function()
+AURA.zero=not AURA.zero
+zeroBtn.Text=AURA.zero and "💥 ZERAR VIDA: ON" or "💥 ZERAR VIDA: OFF"
+zeroBtn.BackgroundColor3=AURA.zero and ON or OFF
+if AURA.zero then takeOwnership() end
+end)
+local ownBtn,dormBtn
+ownBtn=btn(ONLY_OWNED and "🎯 SÓ NPC MEU: ON" or "🎯 SÓ NPC MEU: OFF",0,160,175,32,function()
+ONLY_OWNED=not ONLY_OWNED
+ownBtn.Text=ONLY_OWNED and "🎯 SÓ NPC MEU: ON" or "🎯 SÓ NPC MEU: OFF"
+ownBtn.BackgroundColor3=ONLY_OWNED and ON or OFF
+end)
+ownBtn.BackgroundColor3=ONLY_OWNED and ON or OFF
+dormBtn=btn(SKIP_DORMANT and "💤 SÓ NASCIDOS: ON" or "💤 SÓ NASCIDOS: OFF",RX,160,175,32,function()
+SKIP_DORMANT=not SKIP_DORMANT
+dormBtn.Text=SKIP_DORMANT and "💤 SÓ NASCIDOS: ON" or "💤 SÓ NASCIDOS: OFF"
+dormBtn.BackgroundColor3=SKIP_DORMANT and ON or OFF
+end)
+dormBtn.BackgroundColor3=SKIP_DORMANT and ON or OFF
+local hoverBtn,hoverBox
+hoverBox=box("🪽 Altura no ar (studs)","35",0,200,175,32)
+hoverBtn=btn(AURA.hover and "🪽 PLANAR: ON" or "🪽 PLANAR: OFF",RX,200,175,32,function()
+AURA.hover=not AURA.hover
+hoverBtn.Text=AURA.hover and "🪽 PLANAR: ON" or "🪽 PLANAR: OFF"
+hoverBtn.BackgroundColor3=AURA.hover and ON or OFF
+if AURA.hover then takeOwnership() end
+end)
+hoverBtn.BackgroundColor3=AURA.hover and ON or OFF
+label("PLANAR (opcional): fica no ar enquanto a aura derruba.",0,240,370,20,Color3.fromRGB(255,200,120),12)
+local diag=label("👑 controle: medindo...",0,262,370,20,Color3.fromRGB(150,255,200),12)
+
+-- ☠️ KILL AURA v7.5: roda em Heartbeat + Stepped, não depende da vida do NPC (antes ela parava
+-- no 2º frame porque zerava a vida e o próprio filtro "Health>0" tirava o NPC da lista)
+local function owned(r)
+if not ONLY_OWNED or not isnetworkowner then return true end
+local ok,v=pcall(isnetworkowner,r)
+return ok and v==true
+end
+local function voidY()
+local fy=workspace.FallenPartsDestroyHeight
+if type(fy)~="number" or fy~=fy or fy<-1e5 then fy=-1000 end
+return fy-200
+end
+local noCol=setmetatable({},{__mode="k"})
+local sinkXZ=setmetatable({},{__mode="k"})
+local gref,grefT=nil,0
+local function groundRef(root)
+if os.clock()-grefT>1 then
+grefT=os.clock()
+local g=findGround(root.Position+Vector3.new(0,60,0),nil)
+if g then gref=g end
+end
+return gref or root.Position.Y
+end
+local function killStep()
+if not AURA.kill then return end
+local root=getRoot()
+if not root then return end
+local rad=tonumber(radBox.Text) or 150
+local vy=voidY()
+for _,e in ipairs(listNPCs()) do
+local r=e.r
+if r.Parent and r.Position.Y>vy+60 and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) and owned(r) then
+pcall(function()
+r.Anchored=false
+if not noCol[e.m] then
+noCol[e.m]=true
+for _,p in ipairs(e.m:GetDescendants()) do
+if p:IsA("BasePart") then p.CanCollide=false end
+end
+end
+-- igual à v7.8: move o modelo inteiro reto pra baixo, sem zerar a vida (não desmonta o NPC)
+local piv=e.m:GetPivot()
+if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end -- avisa o farm pra NÃO seguir ele pro fundo
+local y
+if AURA.mode==1 then y=math.max(piv.Position.Y-80,vy) else y=vy end
+e.m:PivotTo(CFrame.new(piv.Position.X,y,piv.Position.Z)*(piv-piv.Position))
+r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
+r.AssemblyAngularVelocity=Vector3.zero
+end)
+end
+end
+end
+RS.Heartbeat:Connect(killStep)
+RS.Stepped:Connect(killStep)
+
+-- 🪽 PLANAR v7.11: com a kill aura ligada, você fica parado NO AR a "altura" studs acima do chão (X/Z livres pra andar),
+-- longe do alcance do corpo-a-corpo, enquanto a aura manda os NPCs pro fundo.
+local hoverRef,hoverY=nil,nil
+RS.Heartbeat:Connect(function()
+if not (AURA.kill and AURA.hover) then hoverRef=nil hoverY=nil return end
+local root=getRoot()
+if not root then return end
+local H=math.max(tonumber(hoverBox.Text) or 35,5)
+local p=root.Position
+if not hoverRef or (Vector2.new(p.X,p.Z)-hoverRef).Magnitude>30 then
+hoverRef=Vector2.new(p.X,p.Z)
+local g=findGround(p+Vector3.new(0,60,0),nil)
+if not g then g=hoverY and (hoverY-H) or p.Y end
+hoverY=g+H
+end
+root.CFrame=CFrame.new(p.X,hoverY,p.Z)*(root.CFrame-root.CFrame.Position)
+root.AssemblyLinearVelocity=Vector3.zero
+end)
+
+-- 🛟 ANTI QUEDA v7.9: se o SEU personagem passar da altura em que o jogo destrói peças (ex.: o farm te levou junto
+-- com um NPC afundado), você volta pro último ponto seguro em vez de morrer.
+do
+local lastSafe=nil
+RS.Heartbeat:Connect(function()
+local root=getRoot()
+if not root then lastSafe=nil return end
+local fy=workspace.FallenPartsDestroyHeight
+if type(fy)~="number" or fy~=fy or fy<-1e5 then fy=-1000 end
+if root.Position.Y>fy+60 then
+lastSafe=root.CFrame
+elseif lastSafe then
+root.CFrame=lastSafe
+root.AssemblyLinearVelocity=Vector3.zero
+end
+end)
+end
+
+-- 👹 INVENCÍVEL v7.8: (1) mantém a SUA vida cheia e bloqueia o estado de morte no seu lado;
+-- (2) se "distância segura" > 0, NPC que você controla não chega mais perto que isso (eles continuam te vendo, mas não alcançam).
+-- Obs.: se o dano é calculado no servidor e o NPC não é seu, nada disso muda o dano real.
+local function godStep()
+if not AURA.god then return end
+local ch=player.Character
+local hum=ch and ch:FindFirstChildOfClass("Humanoid")
+if hum then
+pcall(function()
+hum:SetStateEnabled(Enum.HumanoidStateType.Dead,false)
+if hum.Health<hum.MaxHealth then hum.Health=hum.MaxHealth end
+end)
+end
+local safe=tonumber(safeBox.Text) or 0
+local root=getRoot()
+if safe<=0 or not root or AURA.pull then return end
+for _,e in ipairs(listNPCs()) do
+local r=e.r
+if r.Parent and e.h.Health>0 and not dormant(e.m,r) and owned(r) then
+local off=r.Position-root.Position
+local d=off.Magnitude
+if d<safe then
+local dir=(d>0.1) and off.Unit or Vector3.new(1,0,0)
+pcall(function()
+local p=e.m:GetPivot()
+e.m:PivotTo(CFrame.new(root.Position+dir*safe)*(p-p.Position))
+r.AssemblyLinearVelocity=Vector3.zero
+end)
+end
+end
+end
+end
+RS.Heartbeat:Connect(godStep)
+RS.Stepped:Connect(godStep)
+
+-- 💥 ZERAR VIDA FORTE v7.12: roda em 3 momentos por frame e usa 3 camadas:
+--  1) zera a vida (e mantém zerada se o jogo curar) -> vale no seu lado / em jogos que confiam no cliente
+--  2) DANO POR TOQUE: encosta a arma que você está segurando (Handle) nos NPCs do raio com firetouchinterest.
+--     É o único jeito daqui que gera dano REAL no servidor em jogos de espada/arma por toque (precisa do executor ter firetouchinterest e de uma Tool equipada)
+--  3) NPC que você controla: se a vida chegou a 0 e ele ainda está de pé, manda pro fundo (a queda mata de verdade)
+local touchT,equipT=0,0
+local function zeroStep()
+if not AURA.zero then return end
+local ch=player.Character
+local root=getRoot()
+if not root or not ch then return end
+local rad=tonumber(radBox.Text) or 150
+local now=os.clock()
+-- arma na mão
+local handle
+if firetouchinterest then
+local tool=ch:FindFirstChildOfClass("Tool")
+if not tool and now-equipT>1 then
+equipT=now
+local hum=ch:FindFirstChildOfClass("Humanoid")
+local bp=player:FindFirstChildOfClass("Backpack")
+local t=bp and bp:FindFirstChildOfClass("Tool")
+if hum and t then pcall(function() hum:EquipTool(t) end) end
+end
+if tool then
+handle=tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true)
+end
+end
+local doTouch=handle and now-touchT>0.1
+if doTouch then touchT=now end
+local near={}
+for _,e in ipairs(listNPCs()) do
+local r=e.r
+if r.Parent and not dormant(e.m,r) then
+local d=(r.Position-root.Position).Magnitude
+if d<=rad then table.insert(near,{e=e,d=d}) end
+end
+end
+table.sort(near,function(x,y) return x.d<y.d end)
+local touched=0
+for _,it in ipairs(near) do
+local e=it.e
+local r,h=e.r,e.h
+pcall(function()
+-- camada 1: vida
+if h.Health>0 then
+h.Health=0
+h:TakeDamage(math.max(h.MaxHealth,1)*10)
+pcall(function() h:ChangeState(Enum.HumanoidStateType.Dead) end)
+end
+end)
+-- camada 2: dano por toque (até 8 NPCs mais próximos por rodada)
+if doTouch and touched<8 then
+touched=touched+1
+pcall(function()
+firetouchinterest(handle,r,0)
+firetouchinterest(handle,r,1)
+local head=e.m:FindFirstChild("Head")
+if head and head:IsA("BasePart") then
+firetouchinterest(handle,head,0)
+firetouchinterest(handle,head,1)
+end
+end)
+end
+-- camada 3: NPC seu e ainda de pé -> manda pro fundo
+if r.Position.Y>-400 and owned(r) and h.Health<=0 then
+pcall(function()
+local piv=e.m:GetPivot()
+if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end
+e.m:PivotTo(CFrame.new(piv.Position.X,groundRef(root)-999,piv.Position.Z)*(piv-piv.Position))
+r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
+end)
+end
+end
+end
+RS.Heartbeat:Connect(zeroStep)
+RS.Stepped:Connect(zeroStep)
+RS.RenderStepped:Connect(zeroStep)
+
+-- 👑 mantém o controle e mostra quantos NPCs perto você realmente controla / quantos estão ancorados
+task.spawn(function()
+local lastOwn=0
+while gui.Parent do
+task.wait(0.5)
+if (AURA.kill or AURA.pull) and os.clock()-lastOwn>2 then
+lastOwn=os.clock()
+takeOwnership()
+end
+local root=getRoot()
+if root then
+local rad=tonumber(radBox.Text) or 150
+local tot,own,anc=0,0,0
+for _,e in ipairs(listNPCs()) do
+if e.r.Parent and (e.r.Position-root.Position).Magnitude<=rad then
+tot=tot+1
+if e.r.Anchored then anc=anc+1 end
+if isnetworkowner then
+local ok,v=pcall(isnetworkowner,e.r)
+if ok and v then own=own+1 end
+end
+end
+end
+if isnetworkowner then
+diag.Text="👑 controle: "..own.."/"..tot.." NPCs • ⚓ ancorados: "..anc
+else
+diag.Text="👑 NPCs no raio: "..tot.." • ⚓ ancorados: "..anc.." • (executor não mostra controle)"
+end
+end
+end
+end)
+
+-- 🧲 PUXAR v7.5: alcance maior, desancora, move o modelo inteiro (PivotTo) e roda em 2 etapas por frame
+local function pullStep()
+if not AURA.pull then AURA.anchor=nil return end
+local root=getRoot()
+if not root then return end
+local a=AURA.anchor
+if not a or (Vector3.new(root.Position.X,0,root.Position.Z)-Vector3.new(a.X,0,a.Z)).Magnitude>40 then
+local gy=findGround(root.Position+Vector3.new(0,60,0),nil)
+a=Vector3.new(root.Position.X,gy or (root.Position.Y+9),root.Position.Z)
+AURA.anchor=a
+end
+local rad=tonumber(radBox.Text) or 150
+local up=tonumber(upBox.Text) or 3
+local n=0
+for _,e in ipairs(listNPCs()) do
+if n>=80 then break end
+if e.r.Parent and e.h.Health>0 and (e.r.Position-root.Position).Magnitude<=rad+250 and not dormant(e.m,e.r) and owned(e.r) then
+n=n+1
+local ang=n*2.4
+local rr=math.min(1.5*math.sqrt(n-1),6)
+local pos=Vector3.new(a.X+math.cos(ang)*rr,a.Y+up,a.Z+math.sin(ang)*rr)
+pcall(function()
+e.r.Anchored=false
+local piv=e.m:GetPivot()
+e.m:PivotTo(CFrame.new(pos)*(piv-piv.Position))
+e.r.AssemblyLinearVelocity=Vector3.zero
+e.r.AssemblyAngularVelocity=Vector3.zero
+end)
+end
+end
+end
+RS.Heartbeat:Connect(pullStep)
+RS.Stepped:Connect(pullStep)
+
+end
+local farmBtn
+content=pages.FARM
+farmBtn=btn("🤖 AUTO FARM: OFF",0,0,175,32,function()
+farm=not farm
+farmBtn.Text=farm and "🤖 AUTO FARM: ON" or "🤖 AUTO FARM: OFF"
+farmBtn.BackgroundColor3=farm and ON or OFF
+if farm then
+hold=false
+searchSteps=0
+scoutSteps=0
+searchCenter=nil
+portalTried=false
+idle=0
+prevMaster=master
+for _,k in ipairs(order) do
+prevSlots[k]=slots[k].on
+setSlot(k,true)
+end
+setMaster(true)
+else
+target=nil
+portalState=nil
+targetLabel.Text="🎯 ALVO: NENHUM"
+statusLabel.Text="💤 farm desligado"
+for _,k in ipairs(order) do
+setSlot(k,prevSlots[k] or false)
+end
+setMaster(prevMaster)
+local r=getRoot()
+if r and lastPos then
+local gy=findGround(lastPos+Vector3.new(0,5,0),lastModel)
+r.CFrame=CFrame.new(lastPos.X,(gy or lastPos.Y)+5,lastPos.Z)
+r.AssemblyLinearVelocity=Vector3.zero
+end
+lastPos=nil
+end
+end)
+
+targetLabel=label("🎯 ALVO: NENHUM",0,42,370,22,Color3.fromRGB(190,255,230),14)
+content=foot
+statusLabel=label("💤 farm desligado",14,0,460,26,Color3.fromRGB(220,205,255),12)
+
+local portalBtn
+content=pages.PORTAIS
+portalBtn=btn("🌀 AUTO PORTAIS: OFF",0,0,175,32,function()
+autoPortal=not autoPortal
+portalState=nil
+portalBtn.Text=autoPortal and "🌀 AUTO PORTAIS: ON" or "🌀 AUTO PORTAIS: OFF"
+portalBtn.BackgroundColor3=autoPortal and ON or OFF
+end)
+btn("🔎 LISTAR PORTAIS",RX,0,175,32,function()
+local l=scanPortals()
+for n=1,math.min(#l,8) do
+print("[SANTIX] portal "..n.." tipo"..l[n].tier.." "..math.floor(l[n].dist).."st =",l[n].part:GetFullName())
+end
+statusLabel.Text=#l>0 and ("🔎 "..#l.." achado(s): "..l[1].part.Name) or "🔎 nenhum portal achado"
+end)
+
+-- 🔨 AUTO FORJA (toca quando o marcador passa pelo meio da zona laranja)
+local autoForge=false
+local forgeZone,forgeMark=nil,nil
+local forgePos=setmetatable({},{__mode="k"})
+local forgeLastX,forgeLastT,forgeLock,forgeScanT=nil,0,0,0
+local forgeHist={}
+local forgeLead=FORGE_LEAD
+local forgeWaitStop,forgeStill,forgeClickT,forgeClickVel=false,0,0,0
+local function isOrange(c) return c.R>0.8 and c.G>0.35 and c.G<0.7 and c.B<0.3 end
+local function isYellow(c) return c.R>0.85 and c.G>0.75 and c.B>0.35 and c.B<0.85 end
+-- a cor pode estar no fundo, na imagem ou num UIGradient
+local function colorMatch(o,fn)
+if o:IsA("GuiObject") and o.BackgroundTransparency<0.5 and fn(o.BackgroundColor3) then return true end
+if o:IsA("ImageLabel") and o.ImageTransparency<0.5 and fn(o.ImageColor3) then return true end
+local g=o:FindFirstChildOfClass("UIGradient")
+if g then
+for _,kp in ipairs(g.Color.Keypoints) do
+if fn(kp.Value) then return true end
+end
+end
+return false
+end
+local function yellowAround(o)
+local p=o.Parent
+for _=1,2 do
+if not p or p==player.PlayerGui then return false end
+if p:IsA("GuiObject") and colorMatch(p,isYellow) then return true end
+for _,d in ipairs(p:GetDescendants()) do
+if d~=o and d:IsA("GuiObject") and d.Visible and colorMatch(d,isYellow) then return true end
+end
+p=p.Parent
+end
+return false
+end
+local function findForgeZone()
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiObject") and not o:IsDescendantOf(gui) and o.Visible
+and o.AbsoluteSize.X>=15 and o.AbsoluteSize.X<=700 and o.AbsoluteSize.Y>=6 and o.AbsoluteSize.Y<=150
+and colorMatch(o,isOrange) and visible(o) and yellowAround(o) then
+return o
+end
+end
+return nil
+end
+-- o marcador (martelo) e o elemento fino que se mexe na altura da zona
+local forgeMarkMoveT=0
+local function findMarker(z)
+local now=os.clock()
+if forgeMark and (not forgeMark.Parent or not forgeMark.Visible or now-forgeMarkMoveT>3) then
+forgeMark=nil
+end
+if forgeMark then return forgeMark end
+local root=z
+for _=1,3 do
+local p=root.Parent
+if p and p~=player.PlayerGui and not p:IsA("ScreenGui") then root=p else break end
+end
+local zy=z.AbsolutePosition.Y+z.AbsoluteSize.Y/2
+local maxW=math.max(20,z.AbsoluteSize.X*0.4)
+local best,bw=nil,math.huge
+for _,d in ipairs(root:GetDescendants()) do
+if d:IsA("GuiObject") and d~=z and d.Visible and d.AbsoluteSize.X>0 and d.AbsoluteSize.X<=maxW then
+local x=d.AbsolutePosition.X
+local last=forgePos[d]
+forgePos[d]=x
+local dy=math.abs(d.AbsolutePosition.Y+d.AbsoluteSize.Y/2-zy)
+if last and math.abs(x-last)>1 and dy<=z.AbsoluteSize.Y*2 and d.AbsoluteSize.X<bw then
+best=d
+bw=d.AbsoluteSize.X
+end
+end
+end
+if best then
+forgeMark=best
+forgeMarkMoveT=now
+print("[SANTIX] marcador da forja =",best:GetFullName())
+end
+return forgeMark
+end
+local function forgeClick()
+local x,y=slotPos("attack",true)
+pressAt(x,y,0.03,4)
+statusLabel.Text="🔨 forja: toquei!"
+end
+RS.RenderStepped:Connect(function()
+if not autoForge then forgeActive=false return end
+local now=os.clock()
+if not forgeZone or not forgeZone.Parent or not forgeZone.Visible or not visible(forgeZone) then
+forgeZone=nil
+forgeActive=false
+if now-forgeScanT<0.3 then return end
+forgeScanT=now
+forgeZone=findForgeZone()
+forgeLastX=nil
+forgeHist={}
+forgeMark=nil
+forgeMarkMoveT=now
+if not forgeZone then return end
+print("[SANTIX] zona da forja =",forgeZone:GetFullName())
+statusLabel.Text="🔨 forja: zona achada"
+end
+forgeActive=true
+local mk=findMarker(forgeZone)
+if not mk then return end
+local mx=mk.AbsolutePosition.X+mk.AbsoluteSize.X/2
+if forgeLastX and math.abs(mx-forgeLastX)>0.5 then forgeMarkMoveT=now end
+local cx=forgeZone.AbsolutePosition.X+forgeZone.AbsoluteSize.X/2
+local W=workspace.CurrentCamera.ViewportSize.X
+if forgeLastX then
+local dt=now-forgeLastT
+if dt>0 then
+-- depois do toque: vê onde o marcador parou e ajusta o adianto sozinho
+if forgeWaitStop then
+if math.abs(mx-forgeLastX)<0.6 then forgeStill=forgeStill+1 else forgeStill=0 end
+if forgeStill>=6 then
+forgeWaitStop=false
+if math.abs(forgeClickVel)>W*0.05 then
+local err=mx-cx
+forgeLead=math.clamp(forgeLead+0.5*err/forgeClickVel,0,0.3)
+statusLabel.Text=string.format("🔨 erro %.0fpx | adianto %.0fms",err,forgeLead*1000)
+end
+elseif now-forgeClickT>1 then
+forgeWaitStop=false
+end
+end
+if math.abs(mx-forgeLastX)>0.06*W then
+forgeHist={}
+else
+table.insert(forgeHist,{now,mx})
+if #forgeHist>6 then table.remove(forgeHist,1) end
+local n=#forgeHist
+if n>=4 and not forgeWaitStop and now>forgeLock then
+-- velocidade medida agora (reta ajustada nas últimas posições): vale pra qualquer minério
+local st,sx,stt,stx=0,0,0,0
+for _,h in ipairs(forgeHist) do
+st=st+h[1]
+sx=sx+h[2]
+end
+local mt,mxx=st/n,sx/n
+for _,h in ipairs(forgeHist) do
+stt=stt+(h[1]-mt)^2
+stx=stx+(h[1]-mt)*(h[2]-mxx)
+end
+local vel=stt>0 and stx/stt or 0
+if math.abs(vel)>W*0.05 then
+local tt=(cx-mx)/vel
+if tt>=0 and tt<=forgeLead+dt*0.5 then
+forgeLock=now+0.6
+forgeClickT=now
+forgeClickVel=vel
+forgeWaitStop=true
+forgeStill=0
+task.spawn(forgeClick)
+end
+end
+end
+end
+end
+end
+forgeLastX,forgeLastT=mx,now
+end)
+
+local function showBox(lines)
+local g=Instance.new("ScreenGui")
+g.Name="SANTIXBOX"
+g.DisplayOrder=999
+g.ResetOnSpawn=false
+local b=Instance.new("TextButton")
+b.Size=UDim2.new(1,-20,0,300)
+b.Position=UDim2.new(0,10,0,50)
+b.BackgroundColor3=Color3.new(0,0,0)
+b.BackgroundTransparency=0.1
+b.TextColor3=Color3.new(1,1,1)
+b.TextSize=11
+b.TextWrapped=true
+b.TextXAlignment=Enum.TextXAlignment.Left
+b.TextYAlignment=Enum.TextYAlignment.Top
+b.Text=table.concat(lines,"\n").."\n\n(toque aqui pra fechar)"
+b.Parent=g
+b.MouseButton1Click:Connect(function() g:Destroy() end)
+local ok=pcall(function() g.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
+if not ok or not g.Parent then g.Parent=player:WaitForChild("PlayerGui") end
+end
+
+local forgeBtn
+content=pages.FORJA
+forgeBtn=btn("🔨 AUTO FORJA: OFF",0,0,175,32,function()
+autoForge=not autoForge
+forgeZone,forgeMark,forgeLastX=nil,nil,nil
+forgeHist={}
+forgeWaitStop=false
+forgeLead=FORGE_LEAD
+forgeBtn.Text=autoForge and "🔨 AUTO FORJA: ON" or "🔨 AUTO FORJA: OFF"
+forgeBtn.BackgroundColor3=autoForge and ON or OFF
+end)
+btn("🔎 LISTAR FORJA",RX,0,175,32,function()
+local lines={}
+local z=findForgeZone()
+lines[1]=z and ("ZONA: "..z:GetFullName()) or "ZONA: não achei (abra a barra da forja e tente de novo)"
+lines[2]=forgeMark and ("MARCADOR: "..forgeMark:GetFullName()) or "MARCADOR: ainda não vi nada se mexendo"
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if #lines>=24 then break end
+if o:IsA("GuiObject") and not o:IsDescendantOf(gui) and o.Visible and o.AbsoluteSize.Y>=6 and o.AbsoluteSize.Y<=150
+and o.AbsoluteSize.X>=15
+and (colorMatch(o,isOrange) or colorMatch(o,isYellow)) then
+local c=o.BackgroundColor3
+table.insert(lines,string.format("%s %.0f,%.0f,%.0f  %.0fx%.0f  %s",o.ClassName,c.R*255,c.G*255,c.B*255,o.AbsoluteSize.X,o.AbsoluteSize.Y,o:GetFullName()))
+end
+end
+showBox(lines)
+end)
+
+-- 👾 PAINEL MULTIPLICAR: toque na pedra -> aperte 👾 -> ele copia o código e cola Nx na forja
+MX={on=true,busy=false,times=10,delay=0.5,last=nil,hide=true}
 MX.CONF={"resgatar","usar","aplicar","confirmar","colar","entregar","criar","receber","adicionar","duplicar","multiplicar","gerar","ok"}
 MX.COPY={"copiar","copy"}
 function MX.clip()
@@ -22,7 +1703,8 @@ return false
 end
 function MX.copyBtn()
 local best,bd=nil,math.huge
-local mid=Vector2.new(cam.ViewportSize.X/2,cam.ViewportSize.Y/2)
+local vp=workspace.CurrentCamera.ViewportSize
+local mid=Vector2.new(vp.X/2,vp.Y/2)
 for _,o in ipairs(player.PlayerGui:GetDescendants()) do
 if o:IsA("GuiButton") and not o:IsDescendantOf(gui) and visible(o) then
 local s=MX.txt(o)
@@ -59,9 +1741,9 @@ end
 end
 return best
 end
-function MX.tap(o)
+function MX.tap(o,id)
 local c=o.AbsolutePosition+o.AbsoluteSize/2+GS:GetGuiInset()
-pressAt(c.X,c.Y,0.06,8)
+pressAt(c.X,c.Y,0.06,id or 8)
 end
 function MX.paste(txt)
 local b=MX.box()
@@ -77,17 +1759,17 @@ task.wait(0.06)
 pcall(function() b:ReleaseFocus(true) end)
 task.wait(0.22)
 local c=MX.btn(MX.CONF,bp)
-if c then MX.tap(c) end
+if c then MX.tap(c,9) end
 return true
 end
 function MX.multi(code)
-if MX.busy then return end
+if MX.busy or not MX.on then return end
 MX.busy=true
 local n=math.max(1,math.floor(MX.times))
 if not code or code=="" then
 local cb=MX.copyBtn()
 if cb then
-MX.tap(cb)
+MX.tap(cb,8)
 task.wait(0.35)
 code=MX.clip()
 else
@@ -102,44 +1784,66 @@ return
 end
 MX.last=code
 MX.uiCode.Text=code
-statusLabel.Text="👾 código: "..string.sub(code,1,36)
+local was=holder.Visible
+if MX.hide then holder.Visible=false end
 for i=1,n do
 if not MX.on then break end
 statusLabel.Text="👾 multiplicando "..i.."/"..n
+print("[SANTIX] multiplicando "..i.."/"..n)
 if not MX.paste(code) then break end
 if i<n then task.wait(MX.delay) end
 end
+if MX.hide and was then holder.Visible=true end
 MX.busy=false
 if MX.on then statusLabel.Text="✅ multiplicado "..n.."x" end
 end
-MX.on=true
-MX.uiBtn=btn("👾 MULTIPLICAR 10x",0,40,175,32,function()
+content=pages.MULT
+MX.uiBtn=btn("👾 MULTIPLICAR",0,0,175,32,function()
 task.spawn(function() MX.multi() end)
 end)
-MX.uiAuto=btn("🎯 MODO AUTO: OFF",RX,40,175,32,function()
+MX.uiAuto=btn("🎯 MODO AUTO: OFF",RX,0,175,32,function()
 MX.auto=not MX.auto
 MX.uiAuto.Text=MX.auto and "🎯 MODO AUTO: ON" or "🎯 MODO AUTO: OFF"
 MX.uiAuto.BackgroundColor3=MX.auto and ON or OFF
-statusLabel.Text=MX.auto and "🎯 aperte COPIAR na pedra que o script multiplica" or "🎯 modo auto desligado"
+statusLabel.Text=MX.auto and "🎯 aperte COPIAR na pedra: o script multiplica" or "🎯 modo auto desligado"
 end)
-MX.uiTimes=box("🔁 Vezes","10",0,80,110,32)
+MX.uiTimes=box("🔁 Vezes","10",0,40,110,32)
 MX.uiTimes.FocusLost:Connect(function()
 MX.times=math.clamp(math.floor(tonumber(MX.uiTimes.Text) or 10),1,500)
 MX.uiTimes.Text=tostring(MX.times)
 end)
-MX.uiDelay=box("⏱️ Delay (s)","0.5",120,80,110,32)
+MX.uiDelay=box("⏱️ Delay (s)","0.5",120,40,110,32)
 MX.uiDelay.FocusLost:Connect(function()
 MX.delay=math.clamp(tonumber(MX.uiDelay.Text) or 0.5,0.05,5)
 MX.uiDelay.Text=tostring(MX.delay)
 end)
-btn("🔎 ACHAR CAIXA",240,80,120,32,function()
+btn("🔎 CAIXA",240,40,120,32,function()
 local b=MX.box()
-statusLabel.Text=b and ("🔎 caixa: "..b:GetFullName()) or "⚠️ caixa não achada (abra a forja)"
-print("[SANTIX] caixa =",b and b:GetFullName())
+statusLabel.Text=b and ("🔎 caixa: "..b.Name) or "⚠️ caixa não achada (abra a forja)"
+print("[SANTIX] caixa da forja =",b and b:GetFullName())
 end)
-label("👾 Toque na pedra e aperte MULTIPLICAR: ele copia e cola o código sozinho.",0,118,370,18,Color3.fromRGB(255,210,120),11)
-MX.uiCode=box("📋 Código capturado (só olhar / fallback)","",0,140,370,30)
--- 🎯 modo auto: aperta COPIAR no jogo e o script multiplica o que você copiou
+label("1) toque na pedra   2) aperte 👾 MULTIPLICAR",0,80,370,18,Color3.fromRGB(255,210,120),12)
+MX.uiCode=box("📋 Código da pedra (só conferir)","",0,104,370,30)
+label("O código que ele capturou aparece aqui antes de colar.",0,140,370,18,Color3.fromRGB(185,170,225),11)
+btn("📋 COLAR 1x",0,166,175,30,function()
+local c=MX.uiCode.Text~="" and MX.uiCode.Text or MX.clip()
+if not c then statusLabel.Text="⚠️ nada copiado ainda" return end
+MX.last=c
+task.spawn(function() MX.multi(c) end)
+end)
+btn("🧹 LIMPAR CÓDIGO",RX,166,175,30,function()
+MX.last=nil
+MX.uiCode.Text=""
+statusLabel.Text="🧹 código limpo"
+end)
+MX.uiHide=btn("🙈 ESCONDER PAINEL AO MULTIPLICAR: ON",0,204,370,28,function()
+MX.hide=not MX.hide
+MX.uiHide.Text=MX.hide and "🙈 ESCONDER PAINEL AO MULTIPLICAR: ON" or "🙈 ESCONDER PAINEL AO MULTIPLICAR: OFF"
+MX.uiHide.BackgroundColor3=MX.hide and ACC or OFF
+end)
+MX.uiHide.BackgroundColor3=ACC
+label("Se a forja ficar atrás do painel, deixe o esconder LIGADO.",0,240,370,18,Color3.fromRGB(150,255,200),11)
+-- 🎯 modo auto: você aperta COPIAR no jogo e ele multiplica o que copiou
 task.spawn(function()
 while gui.Parent do
 task.wait(0.6)
@@ -159,3 +1863,806 @@ end
 end
 end
 end)
+
+-- 🧭 anda em espiral pra carregar NPC que ainda nao apareceu (streaming)
+local function searchStep()
+local r=getRoot()
+if not r then return end
+if not searchCenter then
+searchCenter=(holdPos and holdPos.Position) or r.Position
+end
+searchSteps=searchSteps+1
+local rot=r.CFrame-r.CFrame.Position
+if searchSteps>=SEARCH_MAX then
+holdPos=CFrame.new(searchCenter)*rot
+return
+end
+local a=searchSteps*2.4
+local rr=SEARCH_STEP*math.sqrt(searchSteps)
+local pos=Vector3.new(searchCenter.X+math.cos(a)*rr,searchCenter.Y,searchCenter.Z+math.sin(a)*rr)
+holdPos=CFrame.new(pos)*rot
+task.spawn(function()
+pcall(function() player:RequestStreamAroundAsync(pos,0.4) end)
+end)
+end
+
+task.spawn(function()
+local last
+while gui.Parent do
+if farm then
+local hum=target and target:FindFirstChildOfClass("Humanoid")
+if not target or not target.Parent or not hum or hum.Health<=0 or not npcRootOf(target) or (sunkSet[target] and npcRootOf(target).Position.Y<sunkSet[target]) then
+target,enemies=findTarget()
+end
+if target then
+idle=0
+surfaced=false
+searchSteps=0
+scoutSteps=0
+searchCenter=nil
+portalTried=false
+if target~=groundTarget then
+groundTarget=target
+groundY=nil
+lastGT=0
+end
+else
+idle=idle+1
+if not portalState and searchSteps<SEARCH_MAX and idle>=2 then
+searchStep()
+end
+-- v7.17: sem NPC? anda pra frente (SCOUT_STEP studs a cada 0.5s, até SCOUT_MAX passos) pra carregar os NPCs, ANTES de procurar outro portal
+if not portalState and SEARCH_MAX<=0 and idle>=2 and scoutSteps<SCOUT_MAX then
+local r0=getRoot()
+if r0 then
+local base=holdPos or r0.CFrame
+local lk=base.LookVector
+local flat=Vector3.new(lk.X,0,lk.Z)
+if flat.Magnitude>0.01 then
+scoutSteps=scoutSteps+1
+local np=base.Position+flat.Unit*SCOUT_STEP
+holdPos=CFrame.new(np)*(base-base.Position)
+task.spawn(function()
+pcall(function() player:RequestStreamAroundAsync(np,0.4) end)
+end)
+else
+scoutSteps=SCOUT_MAX
+end
+end
+end
+end
+local searchDone=searchSteps>=SEARCH_MAX and scoutSteps>=SCOUT_MAX
+if SURFACE_ON_IDLE and not target and searchDone and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
+surfaced=true
+holdPos=nil
+if autoPortal then
+portalTried=true
+portalState="search"
+portalT=os.clock()
+end
+local r=getRoot()
+if r then
+local gy=findGround(lastPos+Vector3.new(0,5,0),lastModel)
+local y=(gy or lastPos.Y)+4
+r.CFrame=CFrame.new(lastPos.X,y,lastPos.Z)
+r.AssemblyLinearVelocity=Vector3.zero
+r.AssemblyAngularVelocity=Vector3.zero
+statusLabel.Text="⬆️ voltei pra superfície"
+end
+end
+if autoPortal and not target and not portalState and not portalTried and searchDone and idle*0.5>=SURFACE_DELAY then
+portalTried=true
+portalState="search"
+portalT=os.clock()
+end
+if portalState then
+if target or not autoPortal then
+if target then failedPortals={} end
+if portalState=="scout" and not target then holdPos=nil end
+portalState=nil
+elseif portalState=="search" then
+local l=scanPortals()
+if l[1] then
+usePortal(l[1])
+portalCand=l[1]
+promptTries=0
+lastOpen=-99
+portalState="wait"
+portalT=os.clock()
+elseif next(failedPortals) then
+failedPortals={}
+elseif os.clock()-portalT>PORTAL_SEARCH_TIME then
+portalState=nil
+end
+elseif portalState=="wait" then
+if portalCand and portalCand.prompt and promptTries<2 then
+promptTries=promptTries+1
+firePrompt(portalCand.prompt)
+portalT=os.clock()
+end
+local ob=findOpenButton()
+if ob and os.clock()-lastOpen>2 then
+lastOpen=os.clock()
+clickGui(ob)
+portalT=os.clock()
+end
+if os.clock()-portalT>=PORTAL_WAIT then
+local r=getRoot()
+local pc=portalCand
+local entrou=(not pc) or (not pc.part.Parent) or (r~=nil and (r.Position-pc.part.Position).Magnitude>40)
+if entrou then
+portalState=nil
+failedPortals={}
+local rr=getRoot()
+if rr then
+holdPos=rr.CFrame
+rr.AssemblyLinearVelocity=Vector3.zero
+end
+lastPos=nil
+surfaced=true
+portalTried=false
+idle=0
+searchSteps=0
+scoutSteps=0
+searchCenter=nil
+else
+portalState="search"
+portalT=os.clock()
+end
+end
+end
+end
+if target~=last then
+last=target
+if target then print("[SANTIX] alvo:",target:GetFullName()) end
+end
+local root=getRoot()
+local tr=npcRootOf(target)
+if target and root and tr then
+local dist=math.floor((root.Position-tr.Position).Magnitude)
+targetLabel.Text="🎯 "..target.Name
+statusLabel.Text="👹 "..enemies.." inimigos • 📏 "..dist.." studs"
+else
+targetLabel.Text="🔎 PROCURANDO..."
+statusLabel.Text=portalState and portalMsg[portalState] or ((searchSteps>0 and searchSteps<SEARCH_MAX) and "🧭 andando pra achar NPC" or "👹 0 inimigos achados")
+end
+end
+task.wait(0.5)
+end
+end)
+
+RS.Heartbeat:Connect(function()
+GATE.farm=farm
+GATE.hasTarget=(target~=nil)
+if target~=nil then GATE.lastT=os.clock() end
+end)
+
+-- 📌 fixa no -9 do chão (com alvo segue o NPC; sem alvo fica parado onde estava)
+RS.Heartbeat:Connect(function()
+if not farm then holdPos=nil return end
+if AURA.kill and AURA.hover then return end
+local root=getRoot()
+if not root then return end
+if not target then
+if holdPos then
+root.CFrame=holdPos
+root.AssemblyLinearVelocity=Vector3.zero
+root.AssemblyAngularVelocity=Vector3.zero
+elseif not portalState then
+holdPos=root.CFrame -- v7.14: trava exatamente onde parou
+root.AssemblyLinearVelocity=Vector3.zero
+root.AssemblyAngularVelocity=Vector3.zero
+end
+return
+end
+local nr=npcRootOf(target)
+if not nr then return end
+holdPos=nil -- v7.14: apareceu NPC, solta a trava
+local np=nr.Position
+lastPos=np
+lastModel=target
+if target~=gTgt then gTgt=target groundY=nil gCand=nil gCandN=0 end
+if FARM_FROM_GROUND and os.clock()-lastGT>0.1 then
+lastGT=os.clock()
+local gy=findGround(np,target)
+if gy and math.abs(gy-np.Y)>120 then gy=nil end
+if gy then
+if not groundY or math.abs(gy-groundY)<=2.5 then
+groundY=gy
+gCand,gCandN=nil,0
+else
+if gCand and math.abs(gy-gCand)<=1 then gCandN=gCandN+1 else gCand,gCandN=gy,1 end
+if gCandN>=8 then groundY,gCand,gCandN=gy,nil,0 end
+end
+end
+end
+local look=nr.CFrame.LookVector
+local flat=Vector3.new(look.X,0,look.Z)
+if flat.Magnitude>0.01 then flat=flat.Unit else flat=Vector3.zero end
+local dist=tonumber(fdBox.Text) or FARM_DISTANCE
+local height=tonumber(fhBox.Text) or FARM_HEIGHT
+local by=groundY or np.Y
+local fy=workspace.FallenPartsDestroyHeight
+if type(fy)~="number" or fy~=fy or fy<-1e5 then fy=-1000 end
+if by<fy+150 then by=lastGoodY or root.Position.Y else lastGoodY=by end
+local pos=Vector3.new(np.X,by,np.Z)-flat*dist+Vector3.new(0,height,0)
+local lt=Vector3.new(np.X,pos.Y,np.Z)
+if (lt-pos).Magnitude>0.1 then
+root.CFrame=CFrame.lookAt(pos,lt)
+else
+root.CFrame=CFrame.new(pos)*(root.CFrame-root.CFrame.Position)
+end
+root.AssemblyLinearVelocity=Vector3.zero
+root.AssemblyAngularVelocity=Vector3.zero
+for _,m in ipairs(root:GetChildren()) do
+if m:IsA("BodyMover") then
+m:Destroy()
+elseif m:IsA("LinearVelocity") or m:IsA("VectorForce") or m:IsA("AlignPosition") then
+pcall(function() m.Enabled=false end)
+end
+end
+holdPos=root.CFrame
+end)
+
+RS.Stepped:Connect(function()
+if not farm or (not target and not holdPos) then return end
+if AURA.kill and AURA.hover then return end
+local ch=player.Character
+if not ch then return end
+if holdPos then
+local rr=ch:FindFirstChild("HumanoidRootPart")
+if rr then
+rr.CFrame=holdPos
+rr.AssemblyLinearVelocity=Vector3.zero
+end
+end
+for _,p in ipairs(ch:GetDescendants()) do
+if p:IsA("BasePart") and p.CanCollide then p.CanCollide=false end
+end
+end)
+
+player.CharacterAdded:Connect(function()
+holdPos=nil
+groundY=nil
+hold=false
+end)
+
+-- 📷 ANTI TELA PRETA v7.5: com o farm em altura negativa (-9) a câmera ficava dentro do chão = tela preta.
+-- Agora a câmera sobe junto (CameraOffset) e o chão fica transparente (Invisicam) enquanto o farm está ligado.
+do
+local camOn=false
+RS.RenderStepped:Connect(function()
+local ch=player.Character
+local hum=ch and ch:FindFirstChildOfClass("Humanoid")
+if not hum then return end
+local h=tonumber(fhBox.Text) or FARM_HEIGHT
+if farm and h<0 then
+local up=math.abs(h)+4
+if hum.CameraOffset.Y~=up then hum.CameraOffset=Vector3.new(0,up,0) end
+if not camOn then
+pcall(function() player.DevCameraOcclusionMode=Enum.DevCameraOcclusionMode.Invisicam end)
+end
+camOn=true
+elseif camOn then
+hum.CameraOffset=Vector3.zero
+pcall(function() player.DevCameraOcclusionMode=Enum.DevCameraOcclusionMode.Zoom end)
+camOn=false
+end
+end)
+end
+
+-- 🔵 BOLINHA (abre/fecha o painel) + 🖱️ AUTO CLIQUE SEPARADO (arraste as duas pra onde quiser)
+do
+local function makeFloat(txt,size,pos,onTap)
+local b=new("TextButton",{Size=UDim2.fromOffset(size,size),Position=pos,Text=txt,Font=Enum.Font.GothamBold,TextSize=size>=50 and 12 or 22,TextColor3=Color3.new(1,1,1),BackgroundColor3=OFF,AutoButtonColor=false,ZIndex=50},gui)
+round(b,size/2)
+local st=stroke(b,2)
+st.Transparency=0.1
+table.insert(SX.floats,b)
+local down,moved,ds,sp,id=false,false,nil,nil,nil
+b.InputBegan:Connect(function(i)
+local t=i.UserInputType
+if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+down,moved,ds,sp,id=true,false,i.Position,b.Position,i
+end
+end)
+UIS.InputChanged:Connect(function(i)
+if not down then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.Touch then
+if i~=id then return end
+elseif t~=Enum.UserInputType.MouseMovement then
+return
+end
+local d=i.Position-ds
+if d.Magnitude>6 then moved=true end
+if moved then b.Position=UDim2.new(sp.X.Scale,sp.X.Offset+d.X,sp.Y.Scale,sp.Y.Offset+d.Y) end
+end)
+UIS.InputEnded:Connect(function(i)
+if not down then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.Touch then
+if i~=id then return end
+elseif t~=Enum.UserInputType.MouseButton1 then
+return
+end
+down=false
+if not moved then onTap() end
+end)
+return b,st
+end
+
+local bubble=makeFloat("👺",46,UDim2.new(1,-62,0.3,0),function()
+holder.Visible=not holder.Visible
+end)
+bubble.BackgroundColor3=ON
+
+local acBtn,acSt=makeFloat("🖱️\nAUTO",50,UDim2.new(0,14,0.45,0),function()
+setSlot("attack",not slots.attack.on)
+end)
+refreshAC=function()
+local on=slots.attack.on
+acBtn.BackgroundColor3=on and ON or OFF
+acSt.Color=on and Color3.new(1,1,1) or ACC
+acSt.Transparency=on and 0 or 0.25
+end
+refreshAC()
+
+minBtn.MouseButton1Click:Connect(function()
+holder.Visible=false
+end)
+
+-- 🔴 pontinho vermelho mostra onde cada toque do auto clique cai
+local mk=new("Frame",{Size=UDim2.fromOffset(28,28),AnchorPoint=Vector2.new(0.5,0.5),BackgroundColor3=Color3.fromRGB(255,60,90),BackgroundTransparency=1,ZIndex=60},gui)
+round(mk,14)
+local showMarks=true
+local TS=game:GetService("TweenService")
+showTap=function(x,y)
+if not showMarks or not mk.Parent then return end
+local ins=gui.IgnoreGuiInset and Vector2.zero or GS:GetGuiInset()
+mk.Position=UDim2.fromOffset(x-ins.X,y-ins.Y)
+mk.BackgroundTransparency=0.1
+TS:Create(mk,TweenInfo.new(0.25),{BackgroundTransparency=1}):Play()
+end
+local keep=content
+content=pages.COMBATE
+local mkBtn
+mkBtn=btn("👁️ VER TOQUES: ON",0,160,175,30,function()
+showMarks=not showMarks
+mkBtn.Text=showMarks and "👁️ VER TOQUES: ON" or "👁️ VER TOQUES: OFF"
+mkBtn.BackgroundColor3=showMarks and ACC or OFF
+end)
+mkBtn.BackgroundColor3=ACC
+local modeBtn
+modeBtn=btn("🎛️ MÉTODO: "..SX.names[SX.mode],RX,160,175,30,function()
+SX.mode=SX.mode%4+1
+modeBtn.Text="🎛️ MÉTODO: "..SX.names[SX.mode]
+if SX.mode~=4 then SX.holdStop() end
+end)
+btn("🔬 TESTAR ⚔️ (1 toque)",RX,196,175,30,function()
+local s,x,y=SX.report()
+statusLabel.Text=s
+if showTap then showTap(x,y) end
+task.spawn(SX.attackOnce)
+end)
+do
+local spdBtn
+local SPD_STEPS={{"normal",0},{"extremo",200},{"extremo",300},{"extremo",400},{"extremo",500}}
+local spdI=1
+spdBtn=btn("⚡ NORMAL",0,228,140,26,function()
+spdI=spdI%#SPD_STEPS+1
+SPEED_MODE=SPD_STEPS[spdI][1]
+if SPD_STEPS[spdI][2]>0 then EXTREME_CPS=SPD_STEPS[spdI][2] end
+if SPEED_MODE=="normal" then
+spdBtn.Text="⚡ NORMAL"
+spdBtn.BackgroundColor3=OFF
+else
+spdBtn.Text="🔥 EXTREMO "..EXTREME_CPS.."/s"
+spdBtn.BackgroundColor3=ACC
+end
+end)
+spdBtn.TextSize=11
+
+-- 📍 BOLINHAS NUMERADAS: 1=⚔️ auto clique | 2,3,4=habilidades (mesma numeração do jogo)
+-- AJUSTAR: arraste cada bolinha em cima do botão do jogo. TRAVADAS: o toque passa direto pro jogo.
+-- A posição fica salva (arquivo SANTIX_bolinhas.json) e volta sozinha na próxima vez.
+local HttpS=game:GetService("HttpService")
+local DOTS_FILE="SANTIX_bolinhas.json"
+local dotKeys={{"attack",1},{"skill2",2},{"skill1",3},{"skill3",4}}
+local dots,dotsAdjust,dotsHidden={},true,false
+local dotBtn,hideBtn
+local function setDotsMode(adj)
+dotsAdjust=adj
+for _,d in pairs(dots) do
+d.f.Active=adj
+d.f.BackgroundTransparency=adj and 0.1 or 0.65
+d.lbl.TextTransparency=adj and 0 or 0.5
+end
+if dotBtn then
+dotBtn.Text=adj and "📍 AJUSTAR" or "📍 TRAVADAS"
+dotBtn.BackgroundColor3=adj and ACC or OFF
+end
+end
+local function setDotsHidden(h)
+dotsHidden=h
+for _,d in pairs(dots) do d.f.Visible=not h end
+if hideBtn then
+hideBtn.Text=h and "👁️ MOSTRAR" or "👁️ OCULTAR"
+hideBtn.BackgroundColor3=h and ACC or OFF
+end
+end
+local function saveDots()
+pcall(function()
+local sc=workspace.CurrentCamera.ViewportSize
+local t={}
+for k in pairs(dots) do
+local p=slots[k].pos
+if p then t[k]={x=p.X/sc.X,y=p.Y/sc.Y} end
+end
+t._hide=dotsHidden
+local js=HttpS:JSONEncode(t)
+if writefile then writefile(DOTS_FILE,js) end
+if getgenv then getgenv().SANTIX_DOTS=js end
+end)
+end
+local dragging=0
+for _,e in ipairs(dotKeys) do
+local k,n=e[1],e[2]
+local x,y=slotPos(k)
+local ins=GS:GetGuiInset()
+local d=new("Frame",{Size=UDim2.fromOffset(34,34),AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromOffset(x-ins.X,y-ins.Y),BackgroundColor3=(n==1) and Color3.fromRGB(255,60,90) or ACC,ZIndex=70,Active=true},gui)
+round(d,17)
+stroke(d,2).Transparency=0.1
+local lbl=new("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text=tostring(n),Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1),ZIndex=71,Active=false},d)
+dots[k]={f=d,lbl=lbl}
+local down,moved,ds,sp,id=false,false,nil,nil,nil
+d.InputBegan:Connect(function(i)
+if not dotsAdjust then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+down,moved,ds,sp,id=true,false,i.Position,d.Position,i
+dragging=dragging+1
+end
+end)
+UIS.InputChanged:Connect(function(i)
+if not down then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.Touch then
+if i~=id then return end
+elseif t~=Enum.UserInputType.MouseMovement then
+return
+end
+local dl=i.Position-ds
+if dl.Magnitude>6 then moved=true end
+if moved then d.Position=UDim2.fromOffset(sp.X.Offset+dl.X,sp.Y.Offset+dl.Y) end
+end)
+UIS.InputEnded:Connect(function(i)
+if not down then return end
+local t=i.UserInputType
+if t==Enum.UserInputType.Touch then
+if i~=id then return end
+elseif t~=Enum.UserInputType.MouseButton1 then
+return
+end
+down=false
+dragging=math.max(0,dragging-1)
+if moved then
+local c=centerOf(d)
+slots[k].pos=Vector2.new(c.X,c.Y)
+saveDots()
+end
+end)
+end
+dotBtn=btn("📍 AJUSTAR",146,228,114,26,function()
+setDotsMode(not dotsAdjust)
+end)
+dotBtn.TextSize=11
+hideBtn=btn("👁️ OCULTAR",266,228,94,26,function()
+setDotsHidden(not dotsHidden)
+saveDots()
+end)
+hideBtn.TextSize=11
+setDotsMode(true)
+setDotsHidden(false)
+-- carrega a posição salva (se existir)
+do
+local js
+pcall(function()
+if isfile and readfile and isfile(DOTS_FILE) then js=readfile(DOTS_FILE) end
+if not js and getgenv then js=getgenv().SANTIX_DOTS end
+end)
+if js then
+local ok,t=pcall(function() return HttpS:JSONDecode(js) end)
+if ok and type(t)=="table" then
+local sc=workspace.CurrentCamera.ViewportSize
+local ins=GS:GetGuiInset()
+local got=false
+for k,d in pairs(dots) do
+local v=t[k]
+if type(v)=="table" and v.x and v.y then
+slots[k].pos=Vector2.new(v.x*sc.X,v.y*sc.Y)
+d.f.Position=UDim2.fromOffset(slots[k].pos.X-ins.X,slots[k].pos.Y-ins.Y)
+got=true
+end
+end
+if got then setDotsMode(false) end
+if t._hide then setDotsHidden(true) end
+end
+end
+end
+-- se a posição for capturada pelos botões CAPTURAR, a bolinha acompanha
+task.spawn(function()
+while gui.Parent do
+task.wait(0.5)
+if dragging==0 then
+local ins=GS:GetGuiInset()
+for k,d in pairs(dots) do
+local p=slots[k].pos
+if p then d.f.Position=UDim2.fromOffset(p.X-ins.X,p.Y-ins.Y) end
+end
+end
+end
+end)
+
+-- ⏱️ intervalo das habilidades 2/3/4 (cada toque deixa mais rápido; depois do mais rápido volta pra 5s)
+local SK_STEPS={5,3,2,1,0.5,0.25}
+local skI=1
+local skBtn
+skBtn=btn("⏱️ HABILIDADES: a cada 5s",0,258,360,26,function()
+skI=skI%#SK_STEPS+1
+SKILL_TICK=SK_STEPS[skI]
+skBtn.Text="⏱️ HABILIDADES: a cada "..SKILL_TICK.."s"
+skBtn.BackgroundColor3=(skI>1) and ACC or OFF
+end)
+skBtn.TextSize=12
+
+end
+local cdBox=box("⏱️ Delay do clique (s)",tostring(CLICK_DELAY),0,196,175,30)
+cdBox.FocusLost:Connect(function()
+local v=tonumber(cdBox.Text)
+if v then CLICK_DELAY=math.clamp(v,0.02,2) end
+cdBox.Text=tostring(CLICK_DELAY)
+end)
+content=keep
+
+task.spawn(function()
+while gui.Parent do
+task.wait(0.5)
+acBtn.Text=slots.attack.on and ("🖱️\n"..acCount) or "🖱️\nAUTO"
+end
+end)
+end
+closeBtn.MouseButton1Click:Connect(function()
+farm=false
+autoPortal=false
+autoForge=false
+MX.on=false
+master=false
+hold=false
+holdPos=nil
+gui:Destroy()
+end)
+
+local drag,ds,sp,dragId=false,nil,nil,nil
+title.InputBegan:Connect(function(i)
+local t=i.UserInputType
+if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+drag=true
+ds=i.Position
+sp=holder.Position
+dragId=i
+end
+end)
+UIS.InputChanged:Connect(function(i)
+local t=i.UserInputType
+if not drag then return end
+if t==Enum.UserInputType.Touch and i~=dragId then return end
+if t==Enum.UserInputType.MouseMovement or t==Enum.UserInputType.Touch then
+local d=i.Position-ds
+holder.Position=UDim2.new(sp.X.Scale,sp.X.Offset+d.X,sp.Y.Scale,sp.Y.Offset+d.Y)
+end
+end)
+UIS.InputEnded:Connect(function(i)
+local t=i.UserInputType
+if t==Enum.UserInputType.Touch and i~=dragId then return end
+if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+drag=false
+end
+end)
+
+-- 🎨 TEMA: cores + transparência (salva em arquivo se o executor deixar)
+do
+local function init()
+local HS=game:GetService("HttpService")
+local FILE="santix_tema.json"
+local PRESETS={
+{"Roxo",Color3.fromRGB(165,90,255)},
+{"Vermelho",Color3.fromRGB(255,70,90)},
+{"Laranja",Color3.fromRGB(255,140,50)},
+{"Dourado",Color3.fromRGB(255,200,60)},
+{"Verde",Color3.fromRGB(60,225,125)},
+{"Ciano",Color3.fromRGB(45,215,235)},
+{"Azul",Color3.fromRGB(75,150,255)},
+{"Rosa",Color3.fromRGB(255,100,190)}}
+local DEFAULT=PRESETS[1][2]
+local accent=DEFAULT
+local tr=0
+
+local function save()
+pcall(function()
+if writefile then
+writefile(FILE,HS:JSONEncode({r=accent.R,g=accent.G,b=accent.B,t=tr}))
+end
+end)
+end
+pcall(function()
+if isfile and readfile and isfile(FILE) then
+local d=HS:JSONDecode(readfile(FILE))
+if d and d.r and d.g and d.b then accent=Color3.new(d.r,d.g,d.b) end
+if d and d.t then tr=math.clamp(d.t,0,0.85) end
+end
+end)
+
+local function derive(c)
+local h,s,v=c:ToHSV()
+local function hsv(ss,vv) return Color3.fromHSV(h,math.clamp(ss,0,1),math.clamp(vv,0,1)) end
+local so=s*1.17
+return {acc=c,on=hsv(so,math.max(v*0.88,0.5)),off=hsv(so,0.18),bg=hsv(so,0.14),p1=hsv(so,0.27),p2=hsv(so,0.095)}
+end
+
+local function applyColors(c)
+local n=derive(c)
+local list={{ACC,n.acc},{ON,n.on},{OFF,n.off}}
+for _,o in ipairs(gui:GetDescendants()) do
+if not o:GetAttribute("nt") then
+if o:IsA("GuiObject") then
+local v=o.BackgroundColor3
+for _,p in ipairs(list) do
+if v==p[1] then
+o.BackgroundColor3=p[2]
+break
+end
+end
+elseif o:IsA("UIStroke") then
+local v=o.Color
+for _,p in ipairs(list) do
+if v==p[1] then
+o.Color=p[2]
+break
+end
+end
+end
+end
+ACC,ON,OFF=n.acc,n.on,n.off
+panel.BackgroundColor3=n.bg
+local g=panel:FindFirstChildOfClass("UIGradient")
+if g then g.Color=ColorSequence.new(n.p1,n.p2) end
+for k,tb in pairs(tabs) do
+if tb.page.Visible then
+selectTab(k)
+break
+end
+end
+end
+
+local base={}
+local function glass()
+if next(base)==nil then
+for _,o in ipairs(panel:GetDescendants()) do
+if (o:IsA("TextButton") or o:IsA("TextBox")) and not o:GetAttribute("nt") and o.BackgroundTransparency<0.99 then
+base[o]=o.BackgroundTransparency
+end
+end
+base[foot]=foot.BackgroundTransparency
+end
+for o,b in pairs(base) do
+if o.Parent then o.BackgroundTransparency=b+(1-b)*tr*0.9 end
+end
+panel.BackgroundTransparency=0.03+0.97*tr
+end
+
+local keep=content
+content=pages.VISUAL
+label("🎨 COR DO PAINEL",0,0,370,22,Color3.fromRGB(240,228,255),14)
+local nameLbl=label("",200,0,170,22,Color3.fromRGB(190,175,230),12)
+nameLbl.TextXAlignment=Enum.TextXAlignment.Right
+nameLbl.Text="Roxo"
+for i,p in ipairs(PRESETS) do
+local b=new("TextButton",{Position=UDim2.fromOffset((i-1)*44,28),Size=UDim2.fromOffset(36,36),Text="",AutoButtonColor=true,BackgroundColor3=p[2]},content)
+b:SetAttribute("nt",true)
+round(b,18)
+stroke(b,2)
+b.MouseButton1Click:Connect(function()
+accent=p[2]
+applyColors(accent)
+nameLbl.Text=p[1]
+save()
+end)
+end
+
+local trLbl=label("",0,76,370,22,Color3.fromRGB(240,228,255),14)
+local track=new("Frame",{Position=UDim2.fromOffset(8,114),Size=UDim2.fromOffset(330,12),BackgroundColor3=OFF,BorderSizePixel=0,Active=true},content)
+round(track,6)
+local fill=new("Frame",{Size=UDim2.fromScale(0,1),BackgroundColor3=ACC,BorderSizePixel=0},track)
+round(fill,6)
+local knob=new("Frame",{AnchorPoint=Vector2.new(0.5,0.5),Position=UDim2.fromScale(0,0.5),Size=UDim2.fromOffset(24,24),BackgroundColor3=Color3.new(1,1,1),BorderSizePixel=0,ZIndex=3},track)
+knob:SetAttribute("nt",true)
+round(knob,12)
+local function setSlider()
+local rel=tr/0.85
+fill.Size=UDim2.fromScale(rel,1)
+knob.Position=UDim2.fromScale(rel,0.5)
+trLbl.Text="🫧 TRANSPARÊNCIA: "..math.floor(tr/0.85*100+0.5).."%"
+end
+local dragging,dragIn=false,nil
+local function fromX(px)
+local rel=math.clamp((px-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1)
+tr=rel*0.85
+setSlider()
+glass()
+end
+track.InputBegan:Connect(function(i)
+local t=i.UserInputType
+if t==Enum.UserInputType.MouseButton1 or t==Enum.UserInputType.Touch then
+dragging,dragIn=true,i
+fromX(i.Position.X)
+end
+end)
+UIS.InputChanged:Connect(function(i)
+if not dragging then return end
+if i.UserInputType==Enum.UserInputType.MouseMovement or (i.UserInputType==Enum.UserInputType.Touch and i==dragIn) then
+fromX(i.Position.X)
+end
+end)
+UIS.InputEnded:Connect(function(i)
+if dragging and (i==dragIn or i.UserInputType==Enum.UserInputType.MouseButton1) then
+dragging=false
+save()
+end
+end)
+
+local hexBox=box("#HEX (ex: FF3366)","",0,146,175,30)
+local function parseHex(s)
+s=tostring(s):gsub("[#%s]","")
+if #s~=6 or not s:match("^%x+$") then return nil end
+return Color3.fromRGB(tonumber(s:sub(1,2),16),tonumber(s:sub(3,4),16),tonumber(s:sub(5,6),16))
+end
+btn("🎨 APLICAR COR HEX",185,146,175,30,function()
+local c=parseHex(hexBox.Text)
+if not c then
+statusLabel.Text="⚠️ HEX inválido (use 6 letras/números, ex: FF3366)"
+return
+end
+accent=c
+applyColors(accent)
+nameLbl.Text="#"..string.upper((hexBox.Text:gsub("[#%s]","")))
+save()
+end)
+btn("↩️ RESTAURAR PADRÃO",0,186,175,30,function()
+accent=DEFAULT
+tr=0
+applyColors(accent)
+setSlider()
+glass()
+nameLbl.Text="Roxo"
+save()
+end)
+content=keep
+
+setSlider()
+if accent~=ACC then applyColors(accent) end
+glass()
+end
+init()
+end
+
+print("[SANTIX] v7.20 carregado")
+-- FIM
+
+end)
+if ok then
+dbg("SANTIX: carregou OK ✅",Color3.fromRGB(0,255,120),4)
+else
+warn("[SANTIX ERRO] "..tostring(err))
+dbg("SANTIX ERRO: "..tostring(err),Color3.fromRGB(255,80,80),nil)
+end
