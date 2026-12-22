@@ -52,6 +52,8 @@ return GATE.hasTarget or (os.clock()-GATE.lastT)<1
 end
 local SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
 local EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
+SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC (igual 7.19)
+SCOUT_MAX=10 -- máximo de passos avançando
 local FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
 local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
 local SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
@@ -1421,6 +1423,7 @@ farmBtn.BackgroundColor3=farm and ON or OFF
 if farm then
 hold=false
 searchSteps=0
+scoutSteps=0
 searchCenter=nil
 portalTried=false
 idle=0
@@ -1715,6 +1718,7 @@ if target then
 idle=0
 surfaced=false
 searchSteps=0
+scoutSteps=0
 searchCenter=nil
 portalTried=false
 if target~=groundTarget then
@@ -1727,8 +1731,27 @@ idle=idle+1
 if not portalState and searchSteps<SEARCH_MAX and idle>=2 then
 searchStep()
 end
+-- v7.17: sem NPC? anda pra frente (SCOUT_STEP studs a cada 0.5s, até SCOUT_MAX passos) pra carregar os NPCs, ANTES de procurar outro portal
+if not portalState and SEARCH_MAX<=0 and idle>=2 and scoutSteps<SCOUT_MAX then
+local r0=getRoot()
+if r0 then
+local base=holdPos or r0.CFrame
+local lk=base.LookVector
+local flat=Vector3.new(lk.X,0,lk.Z)
+if flat.Magnitude>0.01 then
+scoutSteps=scoutSteps+1
+local np=base.Position+flat.Unit*SCOUT_STEP
+holdPos=CFrame.new(np)*(base-base.Position)
+task.spawn(function()
+pcall(function() player:RequestStreamAroundAsync(np,0.4) end)
+end)
+else
+scoutSteps=SCOUT_MAX
 end
-local searchDone=searchSteps>=SEARCH_MAX
+end
+end
+end
+local searchDone=searchSteps>=SEARCH_MAX and scoutSteps>=SCOUT_MAX
 if SURFACE_ON_IDLE and not target and searchDone and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
 surfaced=true
 holdPos=nil
@@ -1800,6 +1823,7 @@ surfaced=true
 portalTried=false
 idle=0
 searchSteps=0
+scoutSteps=0
 searchCenter=nil
 else
 portalState="search"
@@ -2948,7 +2972,7 @@ end
 -- 🥚 AUTO OVOS COM INTERAÇÃO (ovo e baú: chega perto, segura o botão de interação, espera abrir e aí bate; minério como antes)
 -- 🛡️ NPC vivo tem prioridade: com o FARM ligado ele só vai pra ovo/baú quando não tem NPC, e larga o objeto se um NPC aparecer
 do
-local NPC_FIRST=false -- true: só vai pra ovo/baú quando NÃO tem NPC vivo (se sempre tiver NPC, nunca vai); false: igual ao v8.4
+local NPC_FIRST=true -- true: só vai pra ovo/baú quando a pasta EnemyNpc está sem NPC vivo (não pula de ala/round); false: igual ao v8.4
 local EGG_INTERACT=true -- true: segura o botão de interação do ovo/baú; false: só teleporta e bate (igual ao v8.4)
 local maxSec=box("⏱ Máx seg por objeto","20",X2,rowY(9),W,32)
 
@@ -2964,6 +2988,41 @@ local eggBusy=false
 local useInteract=false
 local scanT,nextPick=0,0
 local openedFlag=false
+
+local S={npcT=0,npc=false,lastAlive=0}
+
+-- NPC vivo? (no seu jogo os NPCs ficam na pasta EnemyNpc e ela esvazia quando o round acaba)
+local function npcAlive()
+    local now=os.clock()
+    if now-S.npcT<0.4 then return S.npc end
+    S.npcT=now
+
+    local alive=false
+    local f=workspace:FindFirstChild("EnemyNpc")
+    if f then
+        for _,h in ipairs(f:GetDescendants()) do
+            if h:IsA("Humanoid") and h.Health>0 then
+                alive=true
+                break
+            end
+        end
+    end
+
+    S.npc=alive
+    if alive then S.lastAlive=now end
+    return alive
+end
+
+-- número do round do objeto (pasta Round1, Round2...) pra ir sempre no round mais baixo primeiro
+local function roundOf(o)
+    local p=o
+    while p and p~=workspace do
+        local n=tonumber(string.match(p.Name,"^[Rr]ound%s*(%d+)$"))
+        if n then return n end
+        p=p.Parent
+    end
+    return 0
+end
 
 local function listFor(cat)
     local fl=catFolders[cat]
@@ -3004,7 +3063,7 @@ local function findEggPrompt(obj)
 end
 
 local function pickObj(root)
-    local best,bd=nil,math.huge
+    local best,bd=nil,math.huge -- (bd = round*100000 + distância: round mais baixo primeiro, depois o mais perto)
     local now=os.clock()
 
     for cat,on in pairs(objOn) do
@@ -3013,7 +3072,7 @@ local function pickObj(root)
                 if o and o.Parent and not (doneT[o] and now-doneT[o]<60) then
                     local pp=posOf(o)
                     if pp then
-                        local d=(pp-root.Position).Magnitude
+                        local d=math.max(roundOf(o),1)*100000+(pp-root.Position).Magnitude
                         if d<bd then
                             best,bd=o,d
                         end
@@ -3155,7 +3214,7 @@ RS.Heartbeat:Connect(function()
     local now=os.clock()
 
     -- 🛡️ tem NPC vivo: solta o objeto e deixa o FARM matar (não pula de ala enquanto o NPC não morre)
-    if NPC_FIRST and farm and GATE.hasTarget then
+    if NPC_FIRST and npcAlive() then
         if curObj then restoreAttack() end
         return
     end
@@ -3173,7 +3232,7 @@ RS.Heartbeat:Connect(function()
         nextPick=now+0.25
 
         -- acabou de matar NPC: espera um pouco pra ver se vem outro antes de ir pro objeto
-        if NPC_FIRST and farm and now-GATE.lastT<1.5 then return end
+        if NPC_FIRST and now-S.lastAlive<1.5 then return end
 
         local nextObj=pickObj(root)
 
