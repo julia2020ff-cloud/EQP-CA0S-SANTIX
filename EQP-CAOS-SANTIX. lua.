@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20: aba 👾 MULTIPLICAR (multiplica a pedra que você tocou)
+-- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -115,7 +115,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.20</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.17</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -144,11 +144,11 @@ local function addTab(name,text)
 local i=#tabOrder+1
 table.insert(tabOrder,name)
 local pg=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},pageHolder)
-local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*30),Size=UDim2.new(1,0,0,26),Text=text,Font=Enum.Font.GothamBold,TextSize=12,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
-new("UIPadding",{PaddingLeft=UDim.new(0,12)},b)
+local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*41),Size=UDim2.new(1,0,0,36),Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
+new("UIPadding",{PaddingLeft=UDim.new(0,18)},b)
 round(b,20)
 local st=stroke(b,1.2)
-local bar=new("Frame",{Position=UDim2.fromOffset(-12,5),Size=UDim2.fromOffset(4,16),BackgroundColor3=ACC,BorderSizePixel=0,Visible=false},b)
+local bar=new("Frame",{Position=UDim2.fromOffset(-12,8),Size=UDim2.fromOffset(4,20),BackgroundColor3=ACC,BorderSizePixel=0,Visible=false},b)
 round(bar,2)
 tabs[name]={page=pg,btn=b,bar=bar,st=st}
 b.MouseButton1Click:Connect(function() selectTab(name) end)
@@ -159,7 +159,6 @@ pages.FARM=addTab("FARM","🤖  FARM")
 pages.COMBATE=addTab("COMBATE","⚔️  COMBATE")
 pages.PORTAIS=addTab("PORTAIS","🌀  PORTAIS")
 pages.FORJA=addTab("FORJA","🔨  FORJA")
-pages.MULT=addTab("MULT","👾  MULTIPLICAR")
 pages.AJUSTES=addTab("AJUSTES","⚙️  AJUSTES")
 pages.VISUAL=addTab("VISUAL","🎨  VISUAL")
 pages.AURA=addTab("AURA","💀  AURA")
@@ -1679,191 +1678,6 @@ end
 showBox(lines)
 end)
 
--- 👾 PAINEL MULTIPLICAR: toque na pedra -> aperte 👾 -> ele copia o código e cola Nx na forja
-MX={on=true,busy=false,times=10,delay=0.5,last=nil,hide=true}
-MX.CONF={"resgatar","usar","aplicar","confirmar","colar","entregar","criar","receber","adicionar","duplicar","multiplicar","gerar","ok"}
-MX.COPY={"copiar","copy"}
-function MX.clip()
-local ok,v=pcall(function()
-if getclipboard then return getclipboard() end
-if readclipboard then return readclipboard() end
-return nil
-end)
-if ok and type(v)=="string" and v~="" then return v end
-return nil
-end
-function MX.txt(o)
-return string.lower((string.gsub(tostring(o.Text or ""),"<[^>]+>","")))
-end
-function MX.has(s,list)
-for _,w in ipairs(list) do
-if string.find(s,w,1,true) then return true end
-end
-return false
-end
-function MX.copyBtn()
-local best,bd=nil,math.huge
-local vp=workspace.CurrentCamera.ViewportSize
-local mid=Vector2.new(vp.X/2,vp.Y/2)
-for _,o in ipairs(player.PlayerGui:GetDescendants()) do
-if o:IsA("GuiButton") and not o:IsDescendantOf(gui) and visible(o) then
-local s=MX.txt(o)
-if s~="" and #s<=22 and MX.has(s,MX.COPY) then
-local d=((o.AbsolutePosition+o.AbsoluteSize/2)-mid).Magnitude
-if d<bd then best,bd=o,d end
-end
-end
-end
-return best
-end
-function MX.box()
-local best,ba=nil,0
-for _,o in ipairs(player.PlayerGui:GetDescendants()) do
-if o:IsA("TextBox") and not o:IsDescendantOf(gui) and o.TextEditable and visible(o) and o.AbsoluteSize.X>=50 and o.AbsoluteSize.Y>=16 then
-if o:IsFocused() then return o end
-local a=o.AbsoluteSize.X*o.AbsoluteSize.Y
-if a>ba then best,ba=o,a end
-end
-end
-return best
-end
-function MX.btn(words,bp)
-local best,bd=nil,math.huge
-for _,o in ipairs(player.PlayerGui:GetDescendants()) do
-if o:IsA("GuiButton") and not o:IsDescendantOf(gui) and visible(o) and o.AbsoluteSize.X>0 then
-local s=MX.txt(o)
-if s~="" and #s<=22 and MX.has(s,words) then
-local d=0
-if bp then d=((o.AbsolutePosition+o.AbsoluteSize/2)-bp).Magnitude end
-if d<bd then best,bd=o,d end
-end
-end
-end
-return best
-end
-function MX.tap(o,id)
-local c=o.AbsolutePosition+o.AbsoluteSize/2+GS:GetGuiInset()
-pressAt(c.X,c.Y,0.06,id or 8)
-end
-function MX.paste(txt)
-local b=MX.box()
-if not b then
-statusLabel.Text="⚠️ não achei a caixa de texto da forja"
-return false
-end
-local bp=b.AbsolutePosition+b.AbsoluteSize/2
-pcall(function() b:CaptureFocus() end)
-task.wait(0.06)
-b.Text=txt
-task.wait(0.06)
-pcall(function() b:ReleaseFocus(true) end)
-task.wait(0.22)
-local c=MX.btn(MX.CONF,bp)
-if c then MX.tap(c,9) end
-return true
-end
-function MX.multi(code)
-if MX.busy or not MX.on then return end
-MX.busy=true
-local n=math.max(1,math.floor(MX.times))
-if not code or code=="" then
-local cb=MX.copyBtn()
-if cb then
-MX.tap(cb,8)
-task.wait(0.35)
-code=MX.clip()
-else
-code=MX.clip()
-end
-end
-if (not code or code=="") and MX.uiCode.Text~="" then code=MX.uiCode.Text end
-if not code or code=="" then
-MX.busy=false
-statusLabel.Text="⚠️ não peguei o código (toque na pedra e aperte de novo)"
-return
-end
-MX.last=code
-MX.uiCode.Text=code
-local was=holder.Visible
-if MX.hide then holder.Visible=false end
-for i=1,n do
-if not MX.on then break end
-statusLabel.Text="👾 multiplicando "..i.."/"..n
-print("[SANTIX] multiplicando "..i.."/"..n)
-if not MX.paste(code) then break end
-if i<n then task.wait(MX.delay) end
-end
-if MX.hide and was then holder.Visible=true end
-MX.busy=false
-if MX.on then statusLabel.Text="✅ multiplicado "..n.."x" end
-end
-content=pages.MULT
-MX.uiBtn=btn("👾 MULTIPLICAR",0,0,175,32,function()
-task.spawn(function() MX.multi() end)
-end)
-MX.uiAuto=btn("🎯 MODO AUTO: OFF",RX,0,175,32,function()
-MX.auto=not MX.auto
-MX.uiAuto.Text=MX.auto and "🎯 MODO AUTO: ON" or "🎯 MODO AUTO: OFF"
-MX.uiAuto.BackgroundColor3=MX.auto and ON or OFF
-statusLabel.Text=MX.auto and "🎯 aperte COPIAR na pedra: o script multiplica" or "🎯 modo auto desligado"
-end)
-MX.uiTimes=box("🔁 Vezes","10",0,40,110,32)
-MX.uiTimes.FocusLost:Connect(function()
-MX.times=math.clamp(math.floor(tonumber(MX.uiTimes.Text) or 10),1,500)
-MX.uiTimes.Text=tostring(MX.times)
-end)
-MX.uiDelay=box("⏱️ Delay (s)","0.5",120,40,110,32)
-MX.uiDelay.FocusLost:Connect(function()
-MX.delay=math.clamp(tonumber(MX.uiDelay.Text) or 0.5,0.05,5)
-MX.uiDelay.Text=tostring(MX.delay)
-end)
-btn("🔎 CAIXA",240,40,120,32,function()
-local b=MX.box()
-statusLabel.Text=b and ("🔎 caixa: "..b.Name) or "⚠️ caixa não achada (abra a forja)"
-print("[SANTIX] caixa da forja =",b and b:GetFullName())
-end)
-label("1) toque na pedra   2) aperte 👾 MULTIPLICAR",0,80,370,18,Color3.fromRGB(255,210,120),12)
-MX.uiCode=box("📋 Código da pedra (só conferir)","",0,104,370,30)
-label("O código que ele capturou aparece aqui antes de colar.",0,140,370,18,Color3.fromRGB(185,170,225),11)
-btn("📋 COLAR 1x",0,166,175,30,function()
-local c=MX.uiCode.Text~="" and MX.uiCode.Text or MX.clip()
-if not c then statusLabel.Text="⚠️ nada copiado ainda" return end
-MX.last=c
-task.spawn(function() MX.multi(c) end)
-end)
-btn("🧹 LIMPAR CÓDIGO",RX,166,175,30,function()
-MX.last=nil
-MX.uiCode.Text=""
-statusLabel.Text="🧹 código limpo"
-end)
-MX.uiHide=btn("🙈 ESCONDER PAINEL AO MULTIPLICAR: ON",0,204,370,28,function()
-MX.hide=not MX.hide
-MX.uiHide.Text=MX.hide and "🙈 ESCONDER PAINEL AO MULTIPLICAR: ON" or "🙈 ESCONDER PAINEL AO MULTIPLICAR: OFF"
-MX.uiHide.BackgroundColor3=MX.hide and ACC or OFF
-end)
-MX.uiHide.BackgroundColor3=ACC
-label("Se a forja ficar atrás do painel, deixe o esconder LIGADO.",0,240,370,18,Color3.fromRGB(150,255,200),11)
--- 🎯 modo auto: você aperta COPIAR no jogo e ele multiplica o que copiou
-task.spawn(function()
-while gui.Parent do
-task.wait(0.6)
-if MX.auto then
-for _,o in ipairs(player.PlayerGui:GetDescendants()) do
-if o:IsA("GuiButton") and not o:IsDescendantOf(gui) and not o:GetAttribute("mxh") then
-local s=MX.txt(o)
-if s~="" and #s<=22 and MX.has(s,MX.COPY) then
-o:SetAttribute("mxh",true)
-o.Activated:Connect(function()
-task.wait(0.25)
-task.spawn(function() MX.multi(MX.clip()) end)
-end)
-end
-end
-end
-end
-end
-end)
-
 -- 🧭 anda em espiral pra carregar NPC que ainda nao apareceu (streaming)
 local function searchStep()
 local r=getRoot()
@@ -2436,7 +2250,6 @@ closeBtn.MouseButton1Click:Connect(function()
 farm=false
 autoPortal=false
 autoForge=false
-MX.on=false
 master=false
 hold=false
 holdPos=nil
@@ -2529,6 +2342,7 @@ for _,p in ipairs(list) do
 if v==p[1] then
 o.Color=p[2]
 break
+end
 end
 end
 end
@@ -2656,7 +2470,7 @@ end
 init()
 end
 
-print("[SANTIX] v7.20 carregado")
+print("[SANTIX] v7.17 carregado")
 -- FIM
 
 end)
