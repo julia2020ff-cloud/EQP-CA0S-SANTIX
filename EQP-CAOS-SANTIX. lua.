@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v8.3 (abas EXTRAS + MACROS + RAÇA + -9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
+-- 🔧 EQP CAØS SANTIX v8.4 (abas EXTRAS + MACROS + RAÇA + -9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -46,6 +46,7 @@ local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
 local PAUSE_WHEN_NO_NPC=true
 local GATE={farm=false,hasTarget=false,lastT=os.clock()}
 local function combatAllowed()
+if OBJBUSY then return true end
 if not PAUSE_WHEN_NO_NPC or not GATE.farm then return true end
 return GATE.hasTarget or (os.clock()-GATE.lastT)<1
 end
@@ -115,7 +116,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v8.3</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v8.4</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -1835,7 +1836,7 @@ end)
 -- 📌 fixa no -9 do chão (com alvo segue o NPC; sem alvo fica parado onde estava)
 RS.Heartbeat:Connect(function()
 if not farm then holdPos=nil return end
-if AURA.kill and AURA.hover then return end
+if (AURA.kill and AURA.hover) or OBJBUSY then return end
 local root=getRoot()
 if not root then return end
 if not target then
@@ -1901,7 +1902,7 @@ end)
 
 RS.Stepped:Connect(function()
 if not farm or (not target and not holdPos) then return end
-if AURA.kill and AURA.hover then return end
+if (AURA.kill and AURA.hover) or OBJBUSY then return end
 local ch=player.Character
 if not ch then return end
 if holdPos then
@@ -2548,6 +2549,28 @@ if okp then return cf.Position end
 end
 end
 
+-- 📁 pastas do jogo onde ficam ovos e baús (achadas pelo escaneamento)
+local catFolders={egg={"DragonEggs"},chest={"TreasureChests"}}
+local function folderObjs(cat)
+local out={}
+for _,fn in ipairs(catFolders[cat] or {}) do
+local f=workspace:FindFirstChild(fn)
+if f then
+for _,c in ipairs(f:GetChildren()) do
+if c:IsA("BasePart") or c:IsA("Model") then
+out[#out+1]=c
+elseif c:IsA("Folder") then
+for _,d in ipairs(c:GetChildren()) do
+if d:IsA("BasePart") or d:IsA("Model") then out[#out+1]=d end
+end
+end
+end
+end
+end
+return out
+end
+local objOn={egg=false,chest=false,ore=false}
+
 -- 🔭 varredura do mapa (1 passada só, a cada 2.5s, só quando algum recurso precisa)
 local C={prompts={},drops={},npcs={},egg={},chest={},ore={}}
 local scanT=0
@@ -2589,6 +2612,9 @@ end
 end
 end
 end
+for _,cat in ipairs({"egg","chest"}) do
+for _,o in ipairs(folderObjs(cat)) do table.insert(K[cat],1,o) end
+end
 C.prompts,C.drops,C.npcs,C.egg,C.chest,C.ore=P,D,N,K.egg,K.chest,K.ore
 end
 
@@ -2596,7 +2622,7 @@ local piOn,dropOn,espN,espO=false,false,false,false
 task.spawn(function()
 while gui.Parent do
 task.wait(0.5)
-if (piOn or dropOn or espN or espO) and os.clock()-scanT>=2.5 then
+if (piOn or dropOn or espN or espO or objOn.ore) and os.clock()-scanT>=2.5 then
 pcall(doScan,true)
 end
 end
@@ -2853,10 +2879,88 @@ root.CFrame=CFrame.new(p+Vector3.new(0,5,0))
 root.AssemblyLinearVelocity=Vector3.zero
 say("📍 fui até "..nome.." ("..best.Name..") — desligue o FARM se ele te puxar de volta")
 end
-btn("🥚 IR: OVO",0,rowY(8),W,32,function() goNearest("egg","ovo") end)
-btn("🎁 IR: BAÚ",X2,rowY(8),W,32,function() goNearest("chest","baú") end)
-btn("⛏️ IR: MINÉRIO",0,rowY(9),W,32,function() goNearest("ore","minério") end)
-btn("👾 IR: NPC",X2,rowY(9),W,32,function() goNearest("npcs","NPC") end)
+-- 🤖 AUTO OVOS / BAÚS / MINÉRIO: liga e deixa rodando. Vai no mais próximo, bate até sumir
+-- (ou até o tempo máximo) e passa pro próximo. Acabou? O farm volta sozinho.
+local maxSec=box("⏱ Máx seg por objeto","8",X2,rowY(9),W,32)
+local doneT={}
+local curObj,curStart,prevAtk=nil,0,nil
+local function listFor(cat)
+local fl=catFolders[cat]
+if fl and workspace:FindFirstChild(fl[1]) then return folderObjs(cat) end
+return C[cat]
+end
+local function pickObj(root)
+local best,bd
+local now=os.clock()
+for cat,on in pairs(objOn) do
+if on then
+for _,o in ipairs(listFor(cat)) do
+if o.Parent and not (doneT[o] and now-doneT[o]<60) then
+local pp=posOf(o)
+if pp then
+local d=(pp-root.Position).Magnitude
+if not bd or d<bd then best,bd=o,d end
+end
+end
+end
+end
+end
+return best
+end
+local function endBusy()
+OBJBUSY=false
+curObj=nil
+if prevAtk==false and not farm then pcall(setSlot,"attack",false) end
+prevAtk=nil
+end
+RS.Heartbeat:Connect(function()
+if not (objOn.egg or objOn.chest or objOn.ore) then
+if OBJBUSY then endBusy() end
+return
+end
+local root=getRoot()
+if not root then return end
+local now=os.clock()
+if curObj and (not curObj.Parent or now-curStart>(tonumber(maxSec.Text) or 8)) then
+if curObj.Parent then doneT[curObj]=now end
+curObj=nil
+end
+if not curObj then
+curObj=pickObj(root)
+curStart=now
+end
+if not curObj then
+if OBJBUSY then endBusy() end
+return
+end
+local pp=posOf(curObj)
+if not pp then curObj=nil return end
+if not OBJBUSY then
+OBJBUSY=true
+if not slots.attack.on then
+prevAtk=false
+pcall(setSlot,"attack",true)
+end
+end
+root.CFrame=CFrame.new(pp+Vector3.new(0,3,0))
+root.AssemblyLinearVelocity=Vector3.zero
+root.AssemblyAngularVelocity=Vector3.zero
+end)
+RS.Stepped:Connect(function()
+if not OBJBUSY then return end
+local ch=player.Character
+if ch then
+for _,part in ipairs(ch:GetDescendants()) do
+if part:IsA("BasePart") and part.CanCollide then part.CanCollide=false end
+end
+end
+end)
+toggle("🥚 AUTO OVOS",0,rowY(8),function(on) objOn.egg=on end)
+toggle("🎁 AUTO BAÚS",X2,rowY(8),function(on) objOn.chest=on end)
+toggle("⛏️ AUTO MINÉRIO",0,rowY(9),function(on)
+objOn.ore=on
+if on then say("⛏️ minério é procurado pelo nome; se não achar, use 🔎 ESCANEAR dentro da dungeon e me mande") end
+end)
 
 -- ===== LINHA 10: atalhos do jogo =====
 local function key(k)
@@ -3230,7 +3334,7 @@ dbg("MACROS ERRO: "..tostring(errM),Color3.fromRGB(255,170,60),8)
 end
 end
 
-print("[SANTIX] v8.3 carregado")
+print("[SANTIX] v8.4 carregado")
 -- FIM
 
 end)
