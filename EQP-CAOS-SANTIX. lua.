@@ -2553,19 +2553,19 @@ end
 local catFolders={egg={"DragonEggs"},chest={"TreasureChests"}}
 local function folderObjs(cat)
 local out={}
-for _,fn in ipairs(catFolders[cat] or {}) do
-local f=workspace:FindFirstChild(fn)
-if f then
+-- desce até 4 níveis de pasta/contêiner (o baú pode estar dentro de pastas dentro de pastas)
+local function walk(f,depth)
 for _,c in ipairs(f:GetChildren()) do
 if c:IsA("BasePart") or c:IsA("Model") then
 out[#out+1]=c
-elseif c:IsA("Folder") then
-for _,d in ipairs(c:GetChildren()) do
-if d:IsA("BasePart") or d:IsA("Model") then out[#out+1]=d end
+elseif depth<4 and #c:GetChildren()>0 then
+walk(c,depth+1)
 end
 end
 end
-end
+for _,fn in ipairs(catFolders[cat] or {}) do
+local f=workspace:FindFirstChild(fn)
+if f then walk(f,1) end
 end
 return out
 end
@@ -2948,6 +2948,8 @@ end
 -- 🥚 AUTO OVOS COM INTERAÇÃO (ovo e baú: chega perto, segura o botão de interação, espera abrir e aí bate; minério como antes)
 -- 🛡️ NPC vivo tem prioridade: com o FARM ligado ele só vai pra ovo/baú quando não tem NPC, e larga o objeto se um NPC aparecer
 do
+local NPC_FIRST=false -- true: só vai pra ovo/baú quando NÃO tem NPC vivo (se sempre tiver NPC, nunca vai); false: igual ao v8.4
+local EGG_INTERACT=true -- true: segura o botão de interação do ovo/baú; false: só teleporta e bate (igual ao v8.4)
 local maxSec=box("⏱ Máx seg por objeto","20",X2,rowY(9),W,32)
 
 local doneT={}
@@ -3069,7 +3071,7 @@ local function startObject(o)
     end
 
     -- ovo e baú usam a interação; minério fica no comportamento antigo
-    useInteract=inList("egg",o) or inList("chest",o)
+    useInteract=EGG_INTERACT and (inList("egg",o) or inList("chest",o))
     eggState=useInteract and "approach" or "normal"
 end
 
@@ -3153,7 +3155,7 @@ RS.Heartbeat:Connect(function()
     local now=os.clock()
 
     -- 🛡️ tem NPC vivo: solta o objeto e deixa o FARM matar (não pula de ala enquanto o NPC não morre)
-    if farm and GATE.hasTarget then
+    if NPC_FIRST and farm and GATE.hasTarget then
         if curObj then restoreAttack() end
         return
     end
@@ -3171,7 +3173,7 @@ RS.Heartbeat:Connect(function()
         nextPick=now+0.25
 
         -- acabou de matar NPC: espera um pouco pra ver se vem outro antes de ir pro objeto
-        if farm and now-GATE.lastT<1.5 then return end
+        if NPC_FIRST and farm and now-GATE.lastT<1.5 then return end
 
         local nextObj=pickObj(root)
 
@@ -3341,6 +3343,18 @@ local k=pp.Name.."|"..pp.ObjectText.."|"..pp.ActionText
 if not seen[k] and np<40 then
 seen[k]=true np=np+1
 add(k.."  em  "..(pp.Parent and pp.Parent.Name or "?"))
+end
+end
+add("== CONTEÚDO DAS PASTAS (ovo/baú/porta/NPC) ==")
+for _,fn in ipairs({"TreasureChests","DragonEggs","RoundDoor","WorldEnemys","EnemyNpc"}) do
+local f=workspace:FindFirstChild(fn)
+if f then
+local cnt,parts={}, {}
+local kids=f:GetChildren()
+for _,c in ipairs(kids) do cnt[c.ClassName]=(cnt[c.ClassName] or 0)+1 end
+for cn,n in pairs(cnt) do parts[#parts+1]=cn.." x"..n end
+local ex=kids[1]
+add(fn..": "..table.concat(parts,", ")..(ex and (" | ex: "..ex.Name.." ("..#ex:GetChildren().." filhos)") or ""))
 end
 end
 add("== ACHADOS ==")
