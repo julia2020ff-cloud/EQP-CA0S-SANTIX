@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal
+-- 🔧 EQP CAØS SANTIX v8.2 (abas EXTRAS + MACROS + RAÇA + -9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -38,46 +38,46 @@ local old=player.PlayerGui:FindFirstChild("EQPCAOSSANTIX")
 if old then old:Destroy() end
 
 -- ⚙️ CONFIG
-WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
-WALLPAPER_TRANSPARENCY=0.5
-FARM_HEIGHT,FARM_DISTANCE=-9,0
-CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
+local WALLPAPER_ID="rbxassetid://0" -- 🖼️ ID da sua imagem
+local WALLPAPER_TRANSPARENCY=0.5
+local FARM_HEIGHT,FARM_DISTANCE=-9,0
+local CLICK_DELAY,ATTACK_HOLD=0.1,0.05 -- auto clique sem parar
 -- 🛑 v7.14: com o FARM ligado, o auto clique e as habilidades PARAM quando não há NPC (depois de 1s) e voltam sozinhos quando um NPC aparece
-PAUSE_WHEN_NO_NPC=true
-GATE={farm=false,hasTarget=false,lastT=os.clock()}
+local PAUSE_WHEN_NO_NPC=true
+local GATE={farm=false,hasTarget=false,lastT=os.clock()}
 local function combatAllowed()
 if not PAUSE_WHEN_NO_NPC or not GATE.farm then return true end
 return GATE.hasTarget or (os.clock()-GATE.lastT)<1
 end
-SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
-EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
-FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
-SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
-SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
-SEARCH_MAX=0 -- v7.14: 0 = NÃO anda em espiral (era o que fazia o personagem ficar rodando). Quer a busca de volta? coloque 12.
-SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
-PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
-PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
-PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
-OPEN_WORDS={"abrir","open","entrar","enter"} -- texto do botão que abre o portal (pode adicionar mais)
-SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
-SCOUT_MAX=10 -- máximo de passos avançando
-FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de cada toque o script se ajusta sozinho)
-NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
-SLOT_POS={
+local SPEED_MODE="normal" -- "normal" = usa o delay acima | "extremo" = usa EXTREME_CPS
+local EXTREME_CPS=200 -- cliques por segundo no modo extremo (botao troca: 200 / 300 / 500)
+local FARM_FROM_GROUND=true -- true: o -9 conta a partir do chão (NPC grande não te levanta)
+local SURFACE_ON_IDLE=true -- true: quando os NPCs acabam, você volta pra superfície
+local SURFACE_DELAY=8 -- segundos de espera depois que o último NPC morre
+local SEARCH_MAX=0 -- v7.14: 0 = NÃO anda em espiral (era o que fazia o personagem ficar rodando). Quer a busca de volta? coloque 12.
+local SEARCH_STEP=14 -- studs: o raio da espiral cresce com isso
+local PORTAL_NAMES={"portal","teleport","warp"} -- palavras no nome do portal (pode adicionar mais)
+local PORTAL_SEARCH_TIME=30 -- segundos procurando o portal depois da sala limpa
+local PORTAL_WAIT=4 -- segundos esperando depois de clicar em abrir (carregar a sala nova)
+local OPEN_WORDS={"abrir","open","entrar","enter"} -- texto do botão que abre o portal (pode adicionar mais)
+local SCOUT_STEP=8 -- studs que você avança a cada 0.5s procurando NPC
+local SCOUT_MAX=10 -- máximo de passos avançando
+local FORGE_LEAD=0.05 -- segundos: adianto inicial do toque da forja (depois de cada toque o script se ajusta sozinho)
+local NPC_FOLDERS={"NPCs","Mobs","Enemies","Entities"}
+local SLOT_POS={
 attack=Vector2.new(0.875,0.739),
 skill1=Vector2.new(0.8205,0.609),
 skill2=Vector2.new(0.776,0.762),
 skill3=Vector2.new(0.900,0.553)}
 -- ⏱️ HABILIDADES: as 3 são apertadas juntas, de SKILL_TICK em SKILL_TICK segundos.
 -- O jogo ignora a que ainda está carregando, então cada uma sai assim que ficar pronta.
-SKILL_TICK=5 -- habilidades a cada 5 segundos
-SKILL_HOLD=0.1
-ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
-OFF=Color3.fromRGB(22,11,46)
-ON=Color3.fromRGB(125,55,225)
-ACC=Color3.fromRGB(165,90,255)
-TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
+local SKILL_TICK=5 -- habilidades a cada 5 segundos
+local SKILL_HOLD=0.1
+local ULT_HOLD=0.2 -- o punho (ulti) é apertado mais devagar
+local OFF=Color3.fromRGB(22,11,46)
+local ON=Color3.fromRGB(125,55,225)
+local ACC=Color3.fromRGB(165,90,255)
+local TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
 
 -- 🖼️ INTERFACE
 local gui=Instance.new("ScreenGui")
@@ -85,8 +85,8 @@ gui.Name="EQPCAOSSANTIX"
 gui.ResetOnSpawn=false
 gui.DisplayOrder=100
 gui.Parent=player:WaitForChild("PlayerGui")
-FULL=UDim2.fromOffset(540,372)
-MINI=UDim2.fromOffset(540,40)
+local FULL=UDim2.fromOffset(540,372)
+local MINI=UDim2.fromOffset(540,40)
 
 local function new(class,props,parent)
 local o=Instance.new(class)
@@ -101,7 +101,7 @@ local function stroke(o,th)
 return new("UIStroke",{Color=ACC,Thickness=th or 1.2,Transparency=0.4,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},o)
 end
 
-PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/372,0.6,0.9) -- tamanho do painel (menor em celular)
+local PS=math.clamp((workspace.CurrentCamera.ViewportSize.Y*0.66)/372,0.6,0.9) -- tamanho do painel (menor em celular)
 local holder=new("Frame",{Name="Holder",Size=UDim2.fromOffset(540*PS,372*PS),AnchorPoint=Vector2.new(0.5,0),Position=UDim2.new(0.5,0,0.04,0),BackgroundTransparency=1,Visible=false},gui)
 local panel=new("Frame",{Size=FULL,BackgroundColor3=Color3.fromRGB(16,8,36),BackgroundTransparency=0.03,ClipsDescendants=true},holder)
 new("UIScale",{Scale=PS},panel)
@@ -115,14 +115,14 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v7.17</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v8.2</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
 new("Frame",{Position=UDim2.new(0,12,1,-1),Size=UDim2.new(1,-24,0,1),BackgroundColor3=ACC,BackgroundTransparency=0.4,BorderSizePixel=0},title)
 
 local body=new("Frame",{Position=UDim2.fromOffset(0,40),Size=UDim2.new(1,0,1,-40),BackgroundTransparency=1},panel)
-local side=new("Frame",{Position=UDim2.fromOffset(10,10),Size=UDim2.fromOffset(140,250),BackgroundTransparency=1},body)
+local side=new("Frame",{Position=UDim2.fromOffset(10,10),Size=UDim2.fromOffset(140,282),BackgroundTransparency=1},body)
 local pageHolder=new("Frame",{Position=UDim2.fromOffset(160,10),Size=UDim2.fromOffset(370,282),BackgroundTransparency=1},body)
 local foot=new("Frame",{Position=UDim2.new(0,10,1,-34),Size=UDim2.new(1,-20,0,26),BackgroundColor3=OFF,BackgroundTransparency=0.2},body)
 round(foot,13)
@@ -144,7 +144,7 @@ local function addTab(name,text)
 local i=#tabOrder+1
 table.insert(tabOrder,name)
 local pg=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},pageHolder)
-local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*41),Size=UDim2.new(1,0,0,36),Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
+local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*28),Size=UDim2.new(1,0,0,26),Text=text,Font=Enum.Font.GothamBold,TextSize=12,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
 new("UIPadding",{PaddingLeft=UDim.new(0,18)},b)
 round(b,20)
 local st=stroke(b,1.2)
@@ -162,6 +162,9 @@ pages.FORJA=addTab("FORJA","🔨  FORJA")
 pages.AJUSTES=addTab("AJUSTES","⚙️  AJUSTES")
 pages.VISUAL=addTab("VISUAL","🎨  VISUAL")
 pages.AURA=addTab("AURA","💀  AURA")
+pages.EXTRAS=addTab("EXTRAS","✨  EXTRAS")
+pages.MACROS=addTab("MACROS","🎬  MACROS")
+pages.RACA=addTab("RACA","🎲  RAÇA")
 selectTab("FARM")
 content=pages.FARM
 
@@ -193,7 +196,7 @@ local targetLabel,statusLabel
 local bindButtons
 
 -- 📏 COLUNA DA DIREITA
-RX=185
+local RX=185
 content=pages.AJUSTES
 local heightBox=box("📏 Altura -100 a 100","0",0,0,175,30)
 local hold,holdConn=false,nil
@@ -324,7 +327,7 @@ return SLOT_POS[k].X*sc.X,SLOT_POS[k].Y*sc.Y
 end
 
 -- ⚔️ AUTO CLIQUE v2 (refeito): acha o botão de ataque pela própria tela, desvia dos botões do script e tem 4 métodos
-SX={mode=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
+local SX={mode=1,floats={},names={"TOQUE + SINAL","SÓ TOQUE","SÓ SINAL","SEGURAR"}}
 do
 local seq=2
 local held=nil
@@ -1417,7 +1420,6 @@ farmBtn.BackgroundColor3=farm and ON or OFF
 if farm then
 hold=false
 searchSteps=0
-scoutSteps=0
 searchCenter=nil
 portalTried=false
 idle=0
@@ -1712,7 +1714,6 @@ if target then
 idle=0
 surfaced=false
 searchSteps=0
-scoutSteps=0
 searchCenter=nil
 portalTried=false
 if target~=groundTarget then
@@ -1725,27 +1726,8 @@ idle=idle+1
 if not portalState and searchSteps<SEARCH_MAX and idle>=2 then
 searchStep()
 end
--- v7.17: sem NPC? anda pra frente (SCOUT_STEP studs a cada 0.5s, até SCOUT_MAX passos) pra carregar os NPCs, ANTES de procurar outro portal
-if not portalState and SEARCH_MAX<=0 and idle>=2 and scoutSteps<SCOUT_MAX then
-local r0=getRoot()
-if r0 then
-local base=holdPos or r0.CFrame
-local lk=base.LookVector
-local flat=Vector3.new(lk.X,0,lk.Z)
-if flat.Magnitude>0.01 then
-scoutSteps=scoutSteps+1
-local np=base.Position+flat.Unit*SCOUT_STEP
-holdPos=CFrame.new(np)*(base-base.Position)
-task.spawn(function()
-pcall(function() player:RequestStreamAroundAsync(np,0.4) end)
-end)
-else
-scoutSteps=SCOUT_MAX
 end
-end
-end
-end
-local searchDone=searchSteps>=SEARCH_MAX and scoutSteps>=SCOUT_MAX
+local searchDone=searchSteps>=SEARCH_MAX
 if SURFACE_ON_IDLE and not target and searchDone and idle*0.5>=SURFACE_DELAY and not surfaced and lastPos then
 surfaced=true
 holdPos=nil
@@ -1817,7 +1799,6 @@ surfaced=true
 portalTried=false
 idle=0
 searchSteps=0
-scoutSteps=0
 searchCenter=nil
 else
 portalState="search"
@@ -2470,7 +2451,782 @@ end
 init()
 end
 
-print("[SANTIX] v7.17 carregado")
+-- ✨ v8.0 ABA EXTRAS (tudo isolado: se der erro aqui, o resto do script continua)
+do
+local prevContent=content
+local okE,errE=pcall(function()
+local Lighting=game:GetService("Lighting")
+local StatsS=game:GetService("Stats")
+local sf=new("ScrollingFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=ACC,CanvasSize=UDim2.fromOffset(0,500)},pages.EXTRAS)
+content=sf
+local W,X2=175,185
+local function rowY(i) return 26+i*36 end
+
+local function toggle(text,x,y,cb)
+local st=false
+local b
+b=btn(text..": OFF",x,y,W,32,function()
+st=not st
+b.Text=text..(st and ": ON" or ": OFF")
+b.BackgroundColor3=st and ON or OFF
+local ok3,e3=pcall(cb,st)
+if not ok3 then warn("[SANTIX EXTRAS] "..tostring(e3)) end
+end)
+return b
+end
+
+-- 📊 barra de status (tempo, FPS, ping)
+local stat=label("⏱ 00:00:00  •  FPS --  •  Ping --",0,0,365,20,Color3.fromRGB(150,255,200),12)
+local msg=label("",0,rowY(12),365,30,Color3.fromRGB(255,225,140),12)
+msg.TextWrapped=true
+local function say(t) msg.Text=t end
+
+local frames,fps=0,0
+RS.Heartbeat:Connect(function() frames=frames+1 end)
+local t0=os.clock()
+task.spawn(function()
+while gui.Parent do
+task.wait(1)
+fps=frames frames=0
+local ping="--"
+pcall(function() ping=string.format("%d ms",StatsS.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
+local s=math.floor(os.clock()-t0)
+stat.Text=string.format("⏱ %02d:%02d:%02d  •  FPS %d  •  Ping %s",s//3600,(s//60)%60,s%60,fps,ping)
+end
+end)
+
+-- 🔤 busca por nome (aceita CamelCase, _ e acento)
+local function norm(s)
+s=tostring(s or "")
+s=s:gsub("(%l)(%u)","%1 %2")
+s=s:gsub("[_%-%.]"," ")
+return s:lower()
+end
+local function hasWord(s,w)
+if #w<=3 then return s:find("%f[%a]"..w.."%f[%A]")~=nil end
+return s:find(w,1,true)~=nil
+end
+local function words(txt)
+local t={}
+for w in tostring(txt):gmatch("[^,;]+") do
+local x=w:gsub("^%s+",""):gsub("%s+$","")
+x=x:lower()
+if #x>0 then table.insert(t,x) end
+end
+return t
+end
+local function matchAny(str,list)
+local s=norm(str)
+for _,w in ipairs(list) do if hasWord(s,w) then return true end end
+return false
+end
+
+local catWords={
+egg={"egg","ovo"},
+chest={"chest","bau","baú","crate"},
+ore={"ore","mineral","minerio","minério"},
+drop={"drop","coin","gold","ouro","loot","item","orb","gem","exp","cash","moeda"}}
+local nameCat={}
+local function catsOf(name)
+local c=nameCat[name]
+if c then return c end
+c={}
+local s=norm(name)
+for k,l in pairs(catWords) do
+for _,w in ipairs(l) do
+if hasWord(s,w) then c[k]=true break end
+end
+end
+nameCat[name]=c
+return c
+end
+local function posOf(o)
+if o:IsA("BasePart") then return o.Position end
+if o:IsA("Model") then
+local okp,cf=pcall(o.GetPivot,o)
+if okp then return cf.Position end
+end
+end
+
+-- 🔭 varredura do mapa (1 passada só, a cada 2.5s, só quando algum recurso precisa)
+local C={prompts={},drops={},npcs={},egg={},chest={},ore={}}
+local scanT=0
+local function doScan(yield)
+scanT=os.clock()
+local P,D,N={}, {}, {}
+local K={egg={},chest={},ore={}}
+local seenM={}
+local ch=player.Character
+local i=0
+for _,o in ipairs(workspace:GetDescendants()) do
+i=i+1
+if yield and i%2000==0 then task.wait() end
+local cn=o.ClassName
+if cn=="ProximityPrompt" then
+if #P<400 then P[#P+1]=o end
+elseif cn=="Humanoid" then
+local m=o.Parent
+if m and not seenM[m] and m~=ch and not Players:GetPlayerFromCharacter(m) and o.Health>0 then
+seenM[m]=true
+if #N<300 then N[#N+1]=m end
+end
+elseif o:IsA("BasePart") or o:IsA("Model") then
+local c=catsOf(o.Name)
+if next(c) and not (ch and o:IsDescendantOf(ch)) then
+local par=o.Parent
+local inNpc=par and par:IsA("Model") and par:FindFirstChildOfClass("Humanoid")
+if not inNpc then
+for _,k in ipairs({"egg","chest","ore"}) do
+if c[k] and #K[k]<300 then
+local dup=par and par:IsA("Model") and catsOf(par.Name)[k]
+if not dup then K[k][#K[k]+1]=o end
+end
+end
+if c.drop and o:IsA("BasePart") and #D<200 and o:FindFirstChildOfClass("TouchTransmitter") then
+D[#D+1]=o
+end
+end
+end
+end
+end
+C.prompts,C.drops,C.npcs,C.egg,C.chest,C.ore=P,D,N,K.egg,K.chest,K.ore
+end
+
+local piOn,dropOn,espN,espO=false,false,false,false
+task.spawn(function()
+while gui.Parent do
+task.wait(0.5)
+if (piOn or dropOn or espN or espO) and os.clock()-scanT>=2.5 then
+pcall(doScan,true)
+end
+end
+end)
+
+-- ===== LINHA 0 =====
+local afkConn
+toggle("🛡️ ANTI-AFK",0,rowY(0),function(on)
+if afkConn then afkConn:Disconnect() afkConn=nil end
+if on then
+afkConn=player.Idled:Connect(function()
+pcall(function()
+local VU=game:GetService("VirtualUser")
+VU:CaptureController()
+VU:ClickButton2(Vector2.new())
+end)
+end)
+end
+end)
+
+local fpsSaved,fpsConn={},nil
+local FXC={ParticleEmitter=true,Trail=true,Smoke=true,Fire=true,Sparkles=true,Beam=true}
+local function fxOff(o)
+if FXC[o.ClassName] and fpsSaved[o]==nil then fpsSaved[o]=o.Enabled o.Enabled=false end
+end
+toggle("🚀 FPS BOOST",X2,rowY(0),function(on)
+if on then
+pcall(function() settings().Rendering.QualityLevel=Enum.QualityLevel.Level01 end)
+pcall(function() Lighting.GlobalShadows=false end)
+for _,o in ipairs(workspace:GetDescendants()) do pcall(fxOff,o) end
+for _,o in ipairs(Lighting:GetChildren()) do
+if o:IsA("PostEffect") and fpsSaved[o]==nil then fpsSaved[o]=o.Enabled o.Enabled=false end
+end
+fpsConn=workspace.DescendantAdded:Connect(function(o) pcall(fxOff,o) end)
+say("🚀 efeitos e sombras desligados")
+else
+if fpsConn then fpsConn:Disconnect() fpsConn=nil end
+for o,v in pairs(fpsSaved) do pcall(function() o.Enabled=v end) end
+fpsSaved={}
+pcall(function() Lighting.GlobalShadows=true end)
+pcall(function() settings().Rendering.QualityLevel=Enum.QualityLevel.Automatic end)
+say("efeitos restaurados")
+end
+end)
+
+-- ===== LINHA 1 =====
+local ncConn
+toggle("👻 NOCLIP",0,rowY(1),function(on)
+if ncConn then ncConn:Disconnect() ncConn=nil end
+if on then
+ncConn=RS.Stepped:Connect(function()
+local ch=player.Character
+if ch then
+for _,p in ipairs(ch:GetDescendants()) do
+if p:IsA("BasePart") and p.CanCollide then p.CanCollide=false end
+end
+end
+end)
+end
+end)
+
+local ijConn
+toggle("🦘 PULO INFINITO",X2,rowY(1),function(on)
+if ijConn then ijConn:Disconnect() ijConn=nil end
+if on then
+ijConn=UIS.JumpRequest:Connect(function()
+local ch=player.Character
+local h=ch and ch:FindFirstChildOfClass("Humanoid")
+if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+end)
+end
+end)
+
+-- ===== LINHA 2 e 3: velocidade / pulo =====
+local speedBox=box("🏃 Velocidade","32",0,rowY(2),W,32)
+local jumpBox=box("🦘 Força do pulo","50",0,rowY(3),W,32)
+local spOn,jpOn=false,false
+local orig={}
+local function curHum()
+local ch=player.Character
+return ch and ch:FindFirstChildOfClass("Humanoid")
+end
+toggle("🏃 VELOCIDADE",X2,rowY(2),function(on)
+spOn=on
+if not on then
+local h=curHum()
+if h and orig.ws then h.WalkSpeed=orig.ws end
+orig.ws=nil
+end
+end)
+toggle("🦘 PULO ALTO",X2,rowY(3),function(on)
+jpOn=on
+if not on then
+local h=curHum()
+if h and orig.jp then h.UseJumpPower=orig.up h.JumpPower=orig.jp end
+orig.jp=nil
+end
+end)
+RS.Heartbeat:Connect(function()
+if not (spOn or jpOn) then return end
+local h=curHum()
+if not h then return end
+if spOn then
+if not orig.ws then orig.ws=h.WalkSpeed end
+h.WalkSpeed=math.clamp(tonumber(speedBox.Text) or 32,1,200)
+end
+if jpOn then
+if not orig.jp then orig.jp=h.JumpPower orig.up=h.UseJumpPower end
+h.UseJumpPower=true
+h.JumpPower=math.clamp(tonumber(jumpBox.Text) or 50,1,300)
+end
+end)
+player.CharacterAdded:Connect(function() orig={} end)
+
+-- ===== LINHA 4 e 5: auto interagir =====
+local piRad=box("📏 Raio interagir","18",X2,rowY(4),W,32)
+local piWords=box("🔎 palavras das interações (vírgula)","bau,chest,egg,ovo,ore,minerio,crate",0,rowY(5),365,30)
+toggle("🖐️ AUTO INTERAGIR",0,rowY(4),function(on)
+piOn=on
+if on and not fireproximityprompt then say("⚠️ seu executor não tem fireproximityprompt — não vai funcionar") end
+end)
+task.spawn(function()
+while gui.Parent do
+task.wait(0.3)
+if piOn and fireproximityprompt then
+local root=getRoot()
+if root then
+local rad=tonumber(piRad.Text) or 18
+local list=words(piWords.Text)
+local n=0
+for _,pp in ipairs(C.prompts) do
+if n>=6 then break end
+if pp.Parent and pp.Enabled then
+local pos=posOf(pp.Parent) or (pp.Parent:IsA("Attachment") and pp.Parent.WorldPosition)
+if pos and (pos-root.Position).Magnitude<=rad then
+local gp=pp.Parent and pp.Parent.Parent
+local label_=pp.Name.." "..pp.ObjectText.." "..pp.ActionText.." "..pp.Parent.Name.." "..(gp and gp.Name or "")
+if #list==0 or matchAny(label_,list) then
+pcall(function() pp.HoldDuration=0 end)
+pcall(fireproximityprompt,pp)
+n=n+1
+end
+end
+end
+end
+end
+end
+end
+end)
+
+-- ===== LINHA 6: auto coletar drops =====
+local dropRad=box("📏 Raio coleta","40",X2,rowY(6),W,32)
+toggle("🪙 AUTO COLETAR",0,rowY(6),function(on)
+dropOn=on
+if on and not firetouchinterest then say("⚠️ seu executor não tem firetouchinterest — não vai funcionar") end
+end)
+task.spawn(function()
+while gui.Parent do
+task.wait(0.25)
+if dropOn and firetouchinterest then
+local root=getRoot()
+if root then
+local rad=tonumber(dropRad.Text) or 40
+local n=0
+for _,p in ipairs(C.drops) do
+if n>=15 then break end
+if p.Parent and (p.Position-root.Position).Magnitude<=rad then
+pcall(function()
+firetouchinterest(root,p,0)
+firetouchinterest(root,p,1)
+end)
+n=n+1
+end
+end
+end
+end
+end
+end)
+
+-- ===== LINHA 7: ESP =====
+local hlN,hlO={}, {}
+local function syncHL(store,want)
+local set={}
+for _,w in ipairs(want) do
+set[w[1]]=true
+if not (store[w[1]] and store[w[1]].Parent) then
+local h=Instance.new("Highlight")
+h.FillColor=w[2]
+h.OutlineColor=Color3.new(1,1,1)
+h.FillTransparency=0.65
+h.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+h.Adornee=w[1]
+h.Parent=w[1]
+store[w[1]]=h
+end
+end
+for inst,h in pairs(store) do
+if not set[inst] then
+pcall(function() h:Destroy() end)
+store[inst]=nil
+end
+end
+end
+local function nearest(list,root,max)
+local t={}
+for _,o in ipairs(list) do
+if o.Parent then
+local p=posOf(o)
+if p then t[#t+1]={o,(p-root.Position).Magnitude} end
+end
+end
+table.sort(t,function(a,b) return a[2]<b[2] end)
+local out={}
+for i=1,math.min(max,#t) do out[i]=t[i][1] end
+return out
+end
+toggle("👁️ ESP NPCs",0,rowY(7),function(on) espN=on end)
+toggle("👁️ ESP OVO/BAÚ/MINÉRIO",X2,rowY(7),function(on) espO=on end)
+task.spawn(function()
+while gui.Parent do
+task.wait(1)
+local root=getRoot()
+if root and espN then
+local w={}
+for _,m in ipairs(nearest(C.npcs,root,16)) do w[#w+1]={m,Color3.fromRGB(255,60,60)} end
+syncHL(hlN,w)
+elseif not espN then
+syncHL(hlN,{})
+end
+if root and espO then
+local w={}
+for _,o in ipairs(nearest(C.egg,root,4)) do w[#w+1]={o,Color3.fromRGB(255,235,80)} end
+for _,o in ipairs(nearest(C.chest,root,4)) do w[#w+1]={o,Color3.fromRGB(255,150,40)} end
+for _,o in ipairs(nearest(C.ore,root,4)) do w[#w+1]={o,Color3.fromRGB(80,230,255)} end
+syncHL(hlO,w)
+elseif not espO then
+syncHL(hlO,{})
+end
+end
+end)
+
+-- ===== LINHAS 8 e 9: ir até =====
+local function goNearest(kind,nome)
+pcall(doScan,false)
+local root=getRoot()
+if not root then return end
+local best=nearest(C[kind],root,1)[1]
+if not best then
+say("⚠️ não achei "..nome.." (nome diferente?). Use 🔎 ESCANEAR JOGO e me mande o resultado.")
+return
+end
+local p=posOf(best)
+root.CFrame=CFrame.new(p+Vector3.new(0,5,0))
+root.AssemblyLinearVelocity=Vector3.zero
+say("📍 fui até "..nome.." ("..best.Name..") — desligue o FARM se ele te puxar de volta")
+end
+btn("🥚 IR: OVO",0,rowY(8),W,32,function() goNearest("egg","ovo") end)
+btn("🎁 IR: BAÚ",X2,rowY(8),W,32,function() goNearest("chest","baú") end)
+btn("⛏️ IR: MINÉRIO",0,rowY(9),W,32,function() goNearest("ore","minério") end)
+btn("👾 IR: NPC",X2,rowY(9),W,32,function() goNearest("npcs","NPC") end)
+
+-- ===== LINHA 10: atalhos do jogo =====
+local function key(k)
+pcall(function()
+VIM:SendKeyEvent(true,k,false,game)
+task.wait(0.05)
+VIM:SendKeyEvent(false,k,false,game)
+end)
+end
+btn("🌳 ÁRVORE (K)",0,rowY(10),W,32,function() key(Enum.KeyCode.K) end)
+btn("📖 ÍNDICE (B)",X2,rowY(10),W,32,function() key(Enum.KeyCode.B) end)
+
+-- ===== LINHA 11: escanear =====
+btn("🔎 ESCANEAR JOGO (copia pro clipboard)",0,rowY(11),365,32,function()
+pcall(doScan,false)
+local out={}
+local function add(s) if #out<300 then out[#out+1]=s end end
+add("== REMOTES ==")
+local nr=0
+for _,o in ipairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
+if (o:IsA("RemoteEvent") or o:IsA("RemoteFunction")) and nr<120 then
+nr=nr+1
+add(o.ClassName.." | "..o:GetFullName())
+end
+end
+add("== PASTAS DO WORKSPACE ==")
+for _,o in ipairs(workspace:GetChildren()) do
+if o:IsA("Folder") or o:IsA("Model") then add(o.ClassName.." | "..o.Name.." ("..#o:GetChildren().." filhos)") end
+end
+add("== INTERAÇÕES (ProximityPrompt) ==")
+local seen,np={},0
+for _,pp in ipairs(C.prompts) do
+local k=pp.Name.."|"..pp.ObjectText.."|"..pp.ActionText
+if not seen[k] and np<40 then
+seen[k]=true np=np+1
+add(k.."  em  "..(pp.Parent and pp.Parent.Name or "?"))
+end
+end
+add("== ACHADOS ==")
+add("NPCs: "..#C.npcs.." | ovos: "..#C.egg.." | baús: "..#C.chest.." | minérios: "..#C.ore.." | drops: "..#C.drops)
+local text=table.concat(out,"\n")
+print(text)
+if setclipboard then
+pcall(setclipboard,text)
+say("📋 copiado ("..#out.." linhas). Cole aqui no chat que eu ligo as funções do seu jogo.")
+else
+say("⚠️ sem setclipboard — o resultado saiu no console (F9).")
+end
+end)
+
+end)
+content=prevContent
+if not okE then
+warn("[SANTIX EXTRAS ERRO] "..tostring(errE))
+dbg("EXTRAS ERRO: "..tostring(errE),Color3.fromRGB(255,170,60),8)
+end
+end
+
+-- 🎬 v8.1 ABA MACROS (códigos + gravador/repetidor de ações do próprio jogo)
+do
+local prevContent=content
+local okM,errM=pcall(function()
+local RSv=game:GetService("ReplicatedStorage")
+local sf=new("ScrollingFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=ACC,CanvasSize=UDim2.fromOffset(0,420)},pages.MACROS)
+content=sf
+local msg=label("",0,376,365,32,Color3.fromRGB(255,225,140),12)
+msg.TextWrapped=true
+local function say(t) msg.Text=t end
+
+-- 🎟️ CÓDIGOS (usa a função do próprio jogo: CodesUtil.ClientUseCodeFire)
+local codeBox=box("🎟️ código(s) — separe por vírgula","",0,0,250,32)
+local function useCode(code)
+local ok1,mod=pcall(function() return require(RSv.Framework.Systems.CodesSystem.CodesUtil) end)
+if not ok1 or type(mod)~="table" or not mod.ClientUseCodeFire then return false end
+local ok2=pcall(function() mod:ClientUseCodeFire(code) end)
+if not ok2 then ok2=pcall(function() mod.ClientUseCodeFire(code) end) end
+return ok2
+end
+btn("✅ USAR",255,0,110,32,function()
+local list={}
+for c in tostring(codeBox.Text):gmatch("[^,;%s]+") do list[#list+1]=c end
+if #list==0 then say("digite um código primeiro") return end
+task.spawn(function()
+local sent=0
+for _,c in ipairs(list) do
+if useCode(c) then sent=sent+1 end
+task.wait(1.2)
+end
+say("🎟️ "..sent.."/"..#list.." enviado(s) — o resultado aparece na tela do jogo")
+end)
+end)
+label("🎬 Grave UMA ação do jogo (reroll de raça, chocar ovo, coletar expedição, pontos de atributo...) e repita quando quiser.",0,36,365,28,Color3.fromRGB(190,175,230),11).TextWrapped=true
+
+-- estado
+local macros,slotLbl,recBtn,loopBtn,loopOn,ivBox={}, {}, {}, {}, {}, {}
+local rec=nil
+local logOn=false
+local logs={}
+local BLOCK={"admin","robux","booth","mail","gift","trade"} -- nunca grava/repete
+local NOISE={"anim","fx","dmg","summonpos","ping","camera","playeraction"} -- ruído de combate
+local function short(r) return (r.Parent and r.Parent.Name or "?").."."..r.Name end
+local function refresh(i)
+local m=macros[i]
+slotLbl[i].Text="Macro "..i..": "..(m and (short(m.remote).." • "..m.method.." • "..m.args.n.." arg(s)") or "vazio")
+recBtn[i].Text=(rec==i) and "⏺ FAÇA NO JOGO" or "🔴 GRAVAR"
+end
+local rsay=function() end
+local raceRefresh=function() end
+local function refreshAny(k) if type(k)=="number" then refresh(k) else raceRefresh() end end
+local function play(i)
+local mc=macros[i]
+if not mc or not mc.remote or not mc.remote.Parent then return false end
+local a=mc.args
+if mc.method=="FireServer" then
+mc.remote:FireServer(table.unpack(a,1,a.n))
+else
+task.spawn(function() pcall(function() mc.remote:InvokeServer(table.unpack(a,1,a.n)) end) end)
+end
+return true
+end
+local function ser(v,d)
+d=d or 0
+local t=typeof(v)
+if t=="string" then return string.format("%q",v) end
+if t=="Instance" then return "<"..v:GetFullName()..">" end
+if t=="table" then
+if d>=3 then return "{...}" end
+local parts,n={}, 0
+for k,x in pairs(v) do
+n=n+1
+if n>12 then parts[#parts+1]="..." break end
+parts[#parts+1]="["..ser(k,d+1).."]="..ser(x,d+1)
+end
+return "{"..table.concat(parts,", ").."}"
+end
+return tostring(v)
+end
+
+-- 🪝 gancho que escuta as chamadas que o próprio jogo faz (só quando gravando/logando)
+local function process(self,m,a)
+pcall(function()
+if typeof(self)~="Instance" then return end
+local cn=self.ClassName
+if cn~="RemoteEvent" and cn~="RemoteFunction" and cn~="UnreliableRemoteEvent" then return end
+local path=self:GetFullName():lower()
+for _,w in ipairs(BLOCK) do if path:find(w,1,true) then return end end
+for _,w in ipairs(NOISE) do if path:find(w,1,true) then return end end
+if logOn then
+local parts={}
+for k=1,a.n do parts[k]=ser(a[k]) end
+logs[#logs+1]=self:GetFullName()..":"..m.."("..table.concat(parts,", ")..")"
+if #logs>80 then table.remove(logs,1) end
+end
+if rec then
+local i=rec
+rec=nil
+macros[i]={remote=self,method=m,args=a}
+if i=="race" then
+raceRefresh()
+rsay("✅ giro gravado: "..short(self))
+else
+refresh(i)
+say("✅ macro "..i.." gravada: "..short(self))
+end
+end
+end)
+end
+local hooked=false
+if hookmetamethod and getnamecallmethod then
+hooked=pcall(function()
+local old
+old=hookmetamethod(game,"__namecall",(newcclosure or function(f) return f end)(function(self,...)
+local m=getnamecallmethod()
+if (m=="FireServer" or m=="InvokeServer") and (rec or logOn) and not (checkcaller and checkcaller()) then
+task.defer(process,self,m,table.pack(...))
+end
+return old(self,...)
+end))
+end)
+end
+if not hooked then say("⚠️ seu executor não tem hookmetamethod: o gravador não funciona (os códigos sim).") end
+
+-- 🎛️ 4 slots de macro
+for i=1,4 do
+local y=66+(i-1)*66
+slotLbl[i]=label("",0,y,365,18,Color3.fromRGB(230,220,255),12)
+recBtn[i]=btn("🔴 GRAVAR",0,y+20,95,30,function()
+if not hooked then say("⚠️ sem hookmetamethod: gravador indisponível") return end
+if rec==i then rec=nil refresh(i) return end
+local prev=rec
+rec=i
+if prev then refreshAny(prev) end
+refresh(i)
+say("⏺ agora faça a ação no jogo UMA vez (ex.: apertar o botão de reroll)")
+task.delay(20,function()
+if rec==i then rec=nil refresh(i) say("gravação cancelada (20s sem ação)") end
+end)
+end)
+btn("▶ 1x",100,y+20,55,30,function()
+if not play(i) then say("macro "..i.." vazia ou o remote sumiu") end
+end)
+loopBtn[i]=btn("🔁 LOOP",160,y+20,95,30,function()
+loopOn[i]=not loopOn[i]
+if loopOn[i] and not macros[i] then
+loopOn[i]=false
+say("grave a macro "..i.." primeiro")
+return
+end
+loopBtn[i].Text=loopOn[i] and "🔁 LOOP ON" or "🔁 LOOP"
+loopBtn[i].BackgroundColor3=loopOn[i] and ON or OFF
+if loopOn[i] then
+task.spawn(function()
+while loopOn[i] and gui.Parent do
+if not play(i) then
+loopOn[i]=false
+loopBtn[i].Text="🔁 LOOP"
+loopBtn[i].BackgroundColor3=OFF
+say("macro "..i.." parou: o remote sumiu (trocou de sala?)")
+break
+end
+task.wait(math.max(0.2,tonumber(ivBox[i].Text) or 1))
+end
+end)
+end
+end)
+ivBox[i]=box("seg","1",260,y+20,60,30)
+btn("🗑",325,y+20,40,30,function()
+macros[i]=nil
+loopOn[i]=false
+loopBtn[i].Text="🔁 LOOP"
+loopBtn[i].BackgroundColor3=OFF
+refresh(i)
+end)
+refresh(i)
+end
+
+-- 📜 log (pra você me mandar e eu montar funções prontas)
+local logBtn
+logBtn=btn("📜 LOG: OFF",0,334,175,32,function()
+if not hooked then say("⚠️ sem hookmetamethod: log indisponível") return end
+logOn=not logOn
+logBtn.Text=logOn and "📜 LOG: ON" or "📜 LOG: OFF"
+logBtn.BackgroundColor3=logOn and ON or OFF
+if logOn then say("📜 gravando as ações que você fizer no jogo...") end
+end)
+btn("📋 COPIAR LOG",185,334,180,32,function()
+if #logs==0 then say("log vazio — ligue o LOG e faça as ações no jogo") return end
+local text=table.concat(logs,"\n")
+print(text)
+if setclipboard then
+pcall(setclipboard,text)
+say("📋 "..#logs.." chamadas copiadas — cole aqui no chat")
+else
+say("sem setclipboard — o log saiu no console (F9)")
+end
+end)
+
+-- 🎲 ABA RAÇA: gira N vezes (padrão 99) e para se aparecer a raça desejada
+content=pages.RACA
+local rRec
+local rLbl=label("",185,0,180,32,Color3.fromRGB(230,220,255),11)
+rLbl.TextWrapped=true
+raceRefresh=function()
+local m=macros.race
+rLbl.Text=m and ("✅ "..short(m.remote).." • "..m.args.n.." arg(s)") or "vazio — grave 1 giro"
+rRec.Text=(rec=="race") and "⏺ GIRE 1x NO JOGO" or "🔴 GRAVAR 1 GIRO"
+end
+rRec=btn("🔴 GRAVAR 1 GIRO",0,0,175,32,function()
+if not hooked then rsay("⚠️ seu executor não tem hookmetamethod: não dá pra gravar o giro") return end
+if rec=="race" then rec=nil raceRefresh() return end
+local prev=rec
+rec="race"
+if prev then refreshAny(prev) end
+raceRefresh()
+rsay("⏺ agora aperte o botão de girar raça UMA vez (pode ser o giro simples ou o múltiplo)")
+task.delay(20,function()
+if rec=="race" then rec=nil raceRefresh() rsay("gravação cancelada (20s sem ação)") end
+end)
+end)
+local qtyBox=box("🔢 Quantidade de giros","99",0,40,175,32)
+local gapBox=box("⏱ Intervalo (seg)","2.5",185,40,175,32)
+local stopBox=box("🎯 parar se aparecer (ex: demon, angel)","",0,80,365,32)
+local prog=label("0/0",0,162,365,26,Color3.fromRGB(150,255,200),16)
+local rMsg=label("",0,190,365,56,Color3.fromRGB(255,225,140),12)
+rMsg.TextWrapped=true
+rsay=function(t) rMsg.Text=t end
+label("⚠️ Cada giro gasta item de reroll. Confira a quantidade antes de iniciar.",0,250,365,28,Color3.fromRGB(190,175,230),11).TextWrapped=true
+
+local running=false
+local function parseWords(txt)
+local t={}
+for w in tostring(txt):gmatch("[^,;]+") do
+local x=w:gsub("^%s+",""):gsub("%s+$","")
+x=x:lower()
+if #x>0 then t[#t+1]=x end
+end
+return t
+end
+local function matches(ws)
+local res={}
+local pg=player:FindFirstChildOfClass("PlayerGui")
+if not pg then return res end
+for _,o in ipairs(pg:GetDescendants()) do
+if (o:IsA("TextLabel") or o:IsA("TextButton")) and o.Text~="" and not o:IsDescendantOf(gui) then
+local t=o.Text:lower()
+for _,w in ipairs(ws) do
+if t:find(w,1,true) then
+local vis,c=true,o
+while c and c~=pg do
+if c:IsA("GuiObject") and not c.Visible then vis=false break end
+if c:IsA("ScreenGui") and not c.Enabled then vis=false break end
+c=c.Parent
+end
+if vis then res[o]=true end
+break
+end
+end
+end
+end
+return res
+end
+
+local startBtn
+startBtn=btn("🎲 INICIAR",0,120,175,36,function()
+if running then return end
+if not macros.race then rsay("grave 1 giro primeiro (botão vermelho)") return end
+local total=math.clamp(math.floor(tonumber(qtyBox.Text) or 99),1,9999)
+local gap=math.max(0.5,tonumber(gapBox.Text) or 2.5)
+local ws=parseWords(stopBox.Text)
+local base=(#ws>0) and matches(ws) or {}
+running=true
+startBtn.BackgroundColor3=ON
+rsay("🎲 girando...")
+task.spawn(function()
+local n=0
+local hit=nil
+local lost=false
+while running and n<total and gui.Parent do
+if not play("race") then lost=true break end
+n=n+1
+prog.Text=n.."/"..total
+task.wait(gap)
+if #ws>0 then
+local now=matches(ws)
+for o in pairs(base) do if not now[o] then base[o]=nil end end
+for o in pairs(now) do
+if not base[o] then hit=o break end
+end
+if hit then break end
+end
+end
+if lost then rsay("⚠️ parou: o remote sumiu (trocou de área?)")
+elseif hit then rsay("🎯 apareceu \""..hit.Text.."\" — parei no giro "..n)
+elseif n>=total then rsay("✅ terminou os "..total.." giros")
+else rsay("⏹ parado no giro "..n) end
+running=false
+startBtn.BackgroundColor3=OFF
+end)
+end)
+btn("⏹ PARAR",185,120,175,36,function() running=false end)
+raceRefresh()
+end)
+content=prevContent
+if not okM then
+warn("[SANTIX MACROS ERRO] "..tostring(errM))
+dbg("MACROS ERRO: "..tostring(errM),Color3.fromRGB(255,170,60),8)
+end
+end
+
+print("[SANTIX] v8.2 carregado")
 -- FIM
 
 end)
