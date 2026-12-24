@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20 (renomeada v1.22): abas PEDRAS (multiplicar inventário) + FPS BOOST + kill aura modo MATAR | v1.23: aba PEDRAS com SCAN profundo (Player/Backpack/PlayerGui/RS/atributos/Values/UI) + kill aura modo ANIQUEILAR (morte instantânea em todos)
+-- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20 (renomeada v1.22): abas PEDRAS (multiplicar inventário) + FPS BOOST + kill aura modo MATAR | v1.23: aba PEDRAS com SCAN profundo + kill aura modo ANIQUEILAR | v1.24: kill aura real focada no alvo + multiplicar pedras da forja + aba AUTO (baús e ovos) | v1.25: aba CÓDIGO (copiar/colar código da pedra + CodesUtil) + AUTO com pastas reais (TreasureChests/DragonEggs/EnemyNpc) + ESP + dump completo no TXT | v1.26: FORJA com AUTO CRAFT ALL (ScreenAccessoryCraft.CraftAll) + AUTO FORTIFY/UPGRADE (ScreenFortifyDetail/pets/ascend) + ANTI-AFK + AUTO DROPS + PEDRAS com nomes de ore do jogo (RoyalCompass, Frostheart, Hellstone, Blackhole, BloodHeart, Wildcore, Apocalypse) + CÓDIGO casa botão por NOME (Confirm/Copy/Fortify)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -115,7 +115,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v1.23</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v1.26</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -144,7 +144,7 @@ local function addTab(name,text)
 local i=#tabOrder+1
 table.insert(tabOrder,name)
 local pg=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Visible=false},pageHolder)
-local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*35),Size=UDim2.new(1,0,0,32),Text=text,Font=Enum.Font.GothamBold,TextSize=13,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
+local b=new("TextButton",{Position=UDim2.fromOffset(0,(i-1)*30),Size=UDim2.new(1,0,0,27),Text=text,Font=Enum.Font.GothamBold,TextSize=12,TextColor3=Color3.fromRGB(238,228,255),BackgroundColor3=OFF,TextXAlignment=Enum.TextXAlignment.Left},side)
 new("UIPadding",{PaddingLeft=UDim.new(0,18)},b)
 round(b,20)
 local st=stroke(b,1.2)
@@ -163,6 +163,8 @@ pages.AJUSTES=addTab("AJUSTES","⚙️  AJUSTES")
 pages.VISUAL=addTab("VISUAL","🎨  VISUAL")
 pages.AURA=addTab("AURA","💀  AURA")
 pages.PEDRAS=addTab("PEDRAS","🪨  PEDRAS")
+pages.AUTO=addTab("AUTO","🚂  AUTO")
+pages.CODIGO=addTab("CODIGO","🎫  CÓDIGO")
 selectTab("FARM")
 content=pages.FARM
 
@@ -347,7 +349,34 @@ end)
 fpsInfo=label("",0,158,370,20,Color3.fromRGB(150,255,200),12)
 end
 
--- 🪨 v1.23 ABA PEDRAS: scanner profundo do SEU inventário (Player, Backpack, PlayerGui, ReplicatedStorage, atributos, Values, Tools e números da UI)
+-- 🛡️ v1.26 ANTI-AFK (mexe o mouse a cada 60s pra não levar kick por inatividade)
+;(function()
+SANTIX_EXTRAS=SANTIX_EXTRAS or {}
+local X=SANTIX_EXTRAS
+X.antiafk=false
+local afkBtn
+afkBtn=btn("🛡️ ANTI-AFK: OFF",0,190,175,30,function()
+X.antiafk=not X.antiafk
+afkBtn.Text=X.antiafk and "🛡️ ANTI-AFK: ON" or "🛡️ ANTI-AFK: OFF"
+afkBtn.BackgroundColor3=X.antiafk and ON or OFF
+statusLabel.Text=X.antiafk and "🛡️ anti-AFK ligado (mexe o mouse a cada 60s)" or "🛡️ anti-AFK desligado"
+end)
+task.spawn(function()
+while gui.Parent do
+task.wait(60)
+if X.antiafk then
+local ok=pcall(function() VIM:SendMouseMovement(2,0) end)
+if not ok then pcall(function()
+VIM:SendMouseButtonEvent(1,1,0,true,game,0)
+task.wait(0.04)
+VIM:SendMouseButtonEvent(1,1,0,false,game,0)
+end) end
+end
+end
+end)
+end)()
+
+-- 🪨 v1.24 ABA PEDRAS: scanner profundo do SEU inventário (Player, Backpack, PlayerGui, ReplicatedStorage, atributos, Values, Tools e números da UI)
 do
 content=pages.PEDRAS
 local inv={cands={},tools={},lines={},win=nil}
@@ -358,6 +387,7 @@ new("TextLabel",{Position=UDim2.fromOffset(0,220),Size=UDim2.fromOffset(370,44),
 
 inv.WORDS={"pedra","stone","rocha","rock","miner","minério","minerio","ore","ferro","iron","carvao","carvão","coal","cristal","crystal","gema","gem","lingote","barra","fragmento","shard","alma","soul","ouro","gold","prata","silver","diamante","diamond","rubi","ruby","esmeralda","ametista"}
 inv.CONT={"invent","mochila","backpack","bag","item","recurso","resource","material","estoque","storage","colecao","coleção","lista"}
+inv.OREWORDS={"royalcompass","frostheart","hellstone","blackhole","bloodheart","wildcore","apocalypse","icecrystal","gelo"}
 inv.QTY={"quant","qtd","qty","amount","count","total","valor","value","num","number","stack"}
 inv.low=function(s) return string.lower(tostring(s or "")) end
 inv.q=function() return inv.low(nameBox.Text) end
@@ -367,6 +397,7 @@ if t=="" then return false end
 local q=inv.q()
 if q~="" then return string.find(t,q,1,true)~=nil end
 for _,w in ipairs(inv.WORDS) do if string.find(t,w,1,true) then return true end end
+for _,w in ipairs(inv.OREWORDS) do if string.find(t,w,1,true) then return true end end
 return false
 end
 inv.kwPath=function(pth)
@@ -376,6 +407,7 @@ for seg in string.gmatch(pth,"[^/]+") do
 local s=inv.low(seg)
 if s~="backpack" and s~="playergui" and s~="workspace" and s~="replicatedstorage" and s~="player" then
 for _,w in ipairs(inv.WORDS) do if string.find(s,w,1,true) then return true end end
+for _,w in ipairs(inv.OREWORDS) do if string.find(s,w,1,true) then return true end end
 for _,w in ipairs(inv.CONT) do if string.find(s,w,1,true) then return true end end
 end
 end
@@ -392,16 +424,74 @@ local c=o
 while c and c~=game and n<8 do table.insert(p,1,tostring(c.Name)) c=c.Parent n=n+1 end
 return table.concat(p,"/")
 end
-inv.numText=function(s)
-local t=tostring(s or "")
-t=string.gsub(t,"%s","")
-local n=tonumber(t)
-if not n then n=tonumber(string.gsub(t,"%,","")) end
-if not n then
-local core=string.match(t,"%d+[%.,]?%d*")
-if core then n=tonumber(string.gsub(core,"%,",".")) end
+inv.parse=function(s)
+local raw=tostring(s or "")
+local t=string.gsub(raw,"%s","")
+if t=="" then return nil end
+local low=string.lower(t)
+local suf=""
+local mult=1
+local c=string.sub(low,-1)
+if c=="k" then suf="K" mult=1e3
+elseif c=="m" then suf="M" mult=1e6
+elseif c=="b" then suf="B" mult=1e9
+elseif c=="t" then suf="T" mult=1e12 end
+local body=suf~="" and string.sub(t,1,-2) or t
+local core=string.match(body,"%d[%d%.,]*")
+if not core then return nil end
+core=string.gsub(core,"[%.,]+$","")
+if core=="" then return nil end
+local nd,nc=0,0
+for _ in string.gmatch(core,"%.") do nd=nd+1 end
+for _ in string.gmatch(core,",") do nc=nc+1 end
+local val
+if nd>0 and nc>0 then
+if string.find(core,"%d,%d%d%d") and nd==1 then
+val=tonumber((string.gsub(core,",","")))
+else
+val=tonumber((string.gsub((string.gsub(core,"%.","")),",",".")))
 end
-return n
+elseif nc>0 then
+if nc==1 and not string.find(core,",%d%d%d$") then
+val=tonumber((string.gsub(core,",",".")))
+else
+val=tonumber((string.gsub(core,",","")))
+end
+elseif nd>0 then
+if nd==1 and not string.find(core,"%.%d%d%d$") then
+val=tonumber(core)
+else
+val=tonumber((string.gsub(core,"%.","")))
+end
+else
+val=tonumber(core)
+end
+if not val then return nil end
+local rawCore=core
+if not string.find(raw,core,1,true) then
+rawCore=string.match(raw,"%d[%d%.,]*") or core
+rawCore=string.gsub(rawCore,"[%.,]+$","")
+end
+return val*mult,rawCore,suf
+end
+inv.numText=function(s)
+local v=inv.parse(s)
+return v
+end
+inv.fmt=function(v,suf)
+if suf and suf~="" then
+local base=v
+if suf=="K" then base=v/1e3
+elseif suf=="M" then base=v/1e6
+elseif suf=="B" then base=v/1e9
+elseif suf=="T" then base=v/1e12 end
+local s=string.format("%.2f",base)
+s=string.gsub(s,"%.?0+$","")
+if s=="" then s="0" end
+return s..suf
+end
+if v==math.floor(v) then return tostring(math.floor(v)) end
+return string.format("%.2f",v)
 end
 inv.add=function(kind,ref,val,path,extra)
 if #inv.cands>=400 then return end
@@ -495,6 +585,7 @@ end
 end
 end
 inv.buildLines=function()
+inv.full=nil
 local l={}
 table.insert(l,"SCAN do inventário — "..#inv.cands.." alvo(s)")
 table.insert(l,"filtro: "..(inv.q()~="" and inv.q() or "(palavras de pedra/recurso)"))
@@ -558,9 +649,11 @@ if showWin then inv.show() end
 end
 inv.dumpAll=function()
 local lines={}
+local full={}
 local cnt=0
 local function add(s)
 cnt=cnt+1
+full[cnt]=s
 if #lines<700 then table.insert(lines,s) end
 end
 add("== TUDO que o cliente ve (sem filtro) ==")
@@ -598,9 +691,64 @@ if string.find(s,"%d") then add("[UI] "..inv.path(o).." = "..s) end
 end
 end
 end
+add("== JOGO: WORKSPACE (pasta/objetos de topo) ==")
+for _,o in ipairs(workspace:GetChildren()) do
+local okn,n=pcall(function() return #o:GetChildren() end)
+add("["..o.ClassName.."] "..o.Name.." ("..tostring(okn and n or "?").." filhos)")
+end
+add("== JOGO: SCREENS DO PLAYERGUI ==")
+if pg then
+for _,o in ipairs(pg:GetChildren()) do
+if o:IsA("ScreenGui") or o:IsA("Folder") then
+add("["..o.ClassName.."] "..inv.path(o)..((o.Enabled~=nil) and (" enabled="..tostring(o.Enabled)) or ""))
+for _,c in ipairs(o:GetChildren()) do
+if c:IsA("Frame") or c:IsA("ScrollingFrame") then
+add("   ["..c.ClassName.."] "..inv.path(c)..((c.Visible~=nil) and (" visible="..tostring(c.Visible)) or ""))
+end
+end
+end
+end
+end
+add("== JOGO: REMOTES (ReplicatedStorage) ==")
+local nr=0
+for _,o in ipairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
+if (o:IsA("RemoteEvent") or o:IsA("RemoteFunction") or o:IsA("UnreliableRemoteEvent")) and nr<400 then
+nr=nr+1
+add("["..o.ClassName.."] "..inv.path(o))
+end
+end
+add("== JOGO: PROXIMITYPROMPTS ==")
+local np=0
+for _,o in ipairs(workspace:GetDescendants()) do
+if o:IsA("ProximityPrompt") and np<200 then
+np=np+1
+local par=o.Parent
+add("PP "..tostring(par and par:GetFullName()).." | obj="..tostring(o.ObjectText).." | act="..tostring(o.ActionText).." | hold="..tostring(o.HoldDuration).." | en="..tostring(o.Enabled))
+end
+end
+add("== JOGO: TEXTBOXES DO PLAYERGUI ==")
+if pg then
+for _,o in ipairs(pg:GetDescendants()) do
+if o:IsA("TextBox") and not o:IsDescendantOf(gui) then
+add("TB "..inv.path(o).." | "..tostring(o.Text))
+end
+end
+end
+inv.full=full
+inv.fullAt=os.clock()
 inv.lines={}
-table.insert(inv.lines,"TUDO DO CLIENTE — "..cnt.." linha(s) (mostrando ate 700)")
+table.insert(inv.lines,"TUDO DO CLIENTE — "..cnt.." linha(s) (tela mostra 700 | arquivo salva TODAS)")
 for _,s2 in ipairs(lines) do table.insert(inv.lines,s2) end
+end
+inv.save=function()
+local src=inv.full or inv.lines
+local data=table.concat(src,"\n")
+local ok=false
+pcall(function()
+if writefile then writefile("SANTIX_scan_pedras.txt",data) ok=true end
+end)
+if ok then statusLabel.Text="💾 salvo em SANTIX_scan_pedras.txt ("..#src.." linhas, pasta do executor)"
+else statusLabel.Text="❌ executor sem writefile — copie do 📋 VER ACHADOS" end
 end
 inv.save=function()
 local data=table.concat(inv.lines,"\n")
@@ -637,12 +785,11 @@ end)
 elseif c.k=="lbl" then
 ok=pcall(function()
 local str=tostring(c.r.Text)
-local core=string.match(str,"%d+[%.,]?%d*")
-if not core then error("sem num") end
+local val,core,suf=inv.parse(str)
+if not val or not core then error("sem num") end
 local a,b=str:find(core,1,true)
 if not a then error("sem pos") end
-local ns=tostring(math.floor(c.v*n))
-c.r.Text=str:sub(1,a-1)..ns..str:sub(b+1)
+c.r.Text=str:sub(1,a-1)..inv.fmt(val*n,suf)..str:sub(b+1)
 end)
 end
 if ok then ch=ch+1 else skip=skip+1 end
@@ -690,6 +837,56 @@ btn("💾 SALVAR TXT",RX,120,175,32,function()
 if #inv.lines==0 then inv.dumpAll() end
 inv.save()
 end)
+SANTIX_SHOWTXT=function(lines)
+inv.lines=lines
+inv.show()
+end
+SANTIX_PEDRAS={}
+SANTIX_PEDRAS.qty=function() return tonumber(qtyBox.Text) or 2 end
+SANTIX_PEDRAS.inv=inv
+SANTIX_MULFORGE=function(mult)
+local n=math.clamp(tonumber(mult) or 2,2,100000000)
+local F=SANTIX_FORGE
+local z,root
+if SANTIX_FIND_FORGE then
+local ok,a,b=pcall(SANTIX_FIND_FORGE)
+if ok then z=a root=b end
+end
+if (not z or not z.Parent) and F and F.zone then z=F.zone root=F.root end
+if not z or not z.Parent then return 0,"abra a janela da forja e toque de novo" end
+if not root then
+local r=z
+while r and r.Parent and r.Parent~=player.PlayerGui do r=r.Parent end
+root=r
+end
+if not root then return 0,"nao achei a janela da forja" end
+local ch=0
+for _,o in ipairs(root:GetDescendants()) do
+if not (o.IsDescendantOf and o:IsDescendantOf(gui)) then
+if o:IsA("TextLabel") or o:IsA("TextButton") then
+local str=tostring(o.Text or "")
+local t=string.gsub(str,"%s","")
+if string.match(t,"^%d[%d%.,]*[KkMmBbTt]?$") then
+local val,core,suf=inv.parse(str)
+if val and core then
+local a,b=str:find(core,1,true)
+if a then
+pcall(function() o.Text=str:sub(1,a-1)..inv.fmt(val*n,suf)..str:sub(b+1) end)
+ch=ch+1
+end
+end
+end
+elseif o:IsA("IntValue") or o:IsA("NumberValue") then
+pcall(function() o.Value=math.floor(o.Value*n) ch=ch+1 end)
+elseif o:IsA("StringValue") then
+local v=inv.numText(o.Value)
+if v then pcall(function() o.Value=tostring(math.floor(v*n)) ch=ch+1 end) end
+end
+end
+end
+return ch,n
+end
+SANTIX_PEDRAS.mulForge=SANTIX_MULFORGE
 end
 
 content=pages.FARM
@@ -1242,7 +1439,7 @@ local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
 local lastGoodY=nil -- v7.13: última altura segura do farm
-local AURA={kill=false,pull=false,zero=false,god=false,hover=false,mode=4,anchor=nil} -- v1.23: mode 4 = ANIQUEILAR (default, mata todos na hora); mode 3 = MATAR; v7.15: declarada AQUI (fora do bloco da aba AURA) pra o farm enxergar
+local AURA={kill=false,pull=false,zero=false,god=false,hover=false,mode=4,anchor=nil} -- v1.24: mode 4 = ANIQUEILAR (default, mata todos na hora); mode 3 = MATAR; v7.15: declarada AQUI (fora do bloco da aba AURA) pra o farm enxergar
 local gCand,gCandN,gTgt=nil,0,nil -- chão "firme": ignora saltos rápidos causados por efeitos
 local holdPos=nil
 local groundTarget,lastGT=nil,0
@@ -1523,10 +1720,16 @@ local killBtn,pullBtn,aModeBtn,aniqBtn,diag
 local aniquilarTodos
 killBtn=btn("☠️ KILL AURA: OFF",0,0,175,32,function()
 AURA.kill=not AURA.kill
-killBtn.Text=AURA.kill and "☠️ KILL AURA: ON" or "☠️ KILL AURA: OFF"
-killBtn.BackgroundColor3=AURA.kill and ON or OFF
+AURA.lock=nil
+AURA.refresh()
 if AURA.kill then takeOwnership() end
 end)
+AURA.refresh=function()
+if not killBtn then return end
+killBtn.Text=AURA.kill and "☠️ KILL AURA: ON" or "☠️ KILL AURA: OFF"
+killBtn.BackgroundColor3=AURA.kill and ON or OFF
+end
+AURA.refresh()
 aModeBtn=btn("🎯 MODO: "..AURA_MODES[AURA.mode],RX,0,175,32,function()
 AURA.mode=AURA.mode%#AURA_MODES+1
 aModeBtn.Text="🎯 MODO: "..AURA_MODES[AURA.mode]
@@ -1578,12 +1781,13 @@ if AURA.hover then takeOwnership() end
 end)
 hoverBtn.BackgroundColor3=AURA.hover and ON or OFF
 aniqBtn=btn("☠️ ANIQUEILAR TUDO AGORA",0,216,370,32,function()
-local root=getRoot()
-if not root then diag.Text="☠️ sem personagem" return end
+AURA.mode=4
+AURA.kill=true
+AURA.lock=nil
+aModeBtn.Text="🎯 MODO: "..AURA_MODES[AURA.mode]
+if AURA.refresh then AURA.refresh() end
 takeOwnership()
-local rad=tonumber(radBox.Text) or 150
-local n=aniquilarTodos and aniquilarTodos(root,rad) or 0
-diag.Text="☠️ aniquilados agora: "..tostring(n).." NPC(s)"
+diag.Text="☠️ ANIQUEILAR: atacando todos no raio"
 end)
 diag=label("👑 controle: medindo...",0,252,370,22,Color3.fromRGB(150,255,200),12)
 
@@ -1633,158 +1837,113 @@ end
 end
 return best
 end
-local function killRealStep(root,rad)
-local now=os.clock()
-if now-(AURA.kt or 0)<0.07 then return end
-AURA.kt=now
-local list={}
-for _,e in ipairs(listNPCs()) do
-local r=e.r
-if r.Parent and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) then
-table.insert(list,{e=e,d=(r.Position-root.Position).Magnitude})
-end
-end
-if #list==0 then return end
-table.sort(list,function(a,b) return a.d<b.d end)
-local top=math.min(#list,6)
-AURA.ki=(AURA.ki or 0)%top+1
-local e=list[AURA.ki].e
-local r=e.r
--- 1) teleporta pra frente do NPC, olhando pra ele
-local dir=root.Position-r.Position
-dir=Vector3.new(dir.X,0,dir.Z)
-if dir.Magnitude<0.1 then dir=Vector3.new(1,0,0) end
-dir=dir.Unit
-local pos=r.Position+dir*3.2
+-- ⚔️ v1.24 KILL AURA REAL: usa o MESMO caminho do auto clique que já mata no jogo
+-- posiciona NA FRENTE do NPC todo frame, encara, equipa a arma, dispara o ataque do jogo (SX)
+-- + Tool:Activate + toque da arma; FICA no alvo até a vida cair/zerar (no servidor), depois vai pro próximo
+local killBad=setmetatable({},{__mode="k"})
+local infoT=0
+local function faceTarget(root,r)
+local d=root.Position-r.Position
+local dxz=Vector3.new(d.X,0,d.Z)
+if dxz.Magnitude<0.1 then dxz=Vector3.new(1,0,0) end
+dxz=dxz.Unit
+local pos=r.Position+dxz*3.0
 pcall(function()
 root.CFrame=CFrame.lookAt(pos,r.Position)
 root.AssemblyLinearVelocity=Vector3.zero
 root.AssemblyAngularVelocity=Vector3.zero
 end)
--- 2) equipa a melhor arma e ativa
+end
+local function equipWeapon()
 local ch=player.Character
-local hum=ch and ch:FindFirstChildOfClass("Humanoid")
-local tool=bestWeapon()
-if tool and hum and not tool:IsDescendantOf(ch) then pcall(function() hum:EquipTool(tool) end) end
+if not ch then return nil,ch end
+local tool=ch:FindFirstChildOfClass("Tool")
+if not tool then
+local hum=ch:FindFirstChildOfClass("Humanoid")
+local w=bestWeapon()
+if w and hum then
+pcall(function() hum:EquipTool(w) end)
+tool=ch:FindFirstChildOfClass("Tool") or w
+end
+end
+return tool,ch
+end
+local function attackTarget(e,tool)
+pcall(function() if SX and SX.attackOnce then SX.attackOnce() end end)
+pcall(function() if SX and SX.burst then SX.burst(2) end end)
 if tool then pcall(function() tool:Activate() end) end
--- 3) encosta a arma (Handle) em TODAS as partes do NPC = dano por toque no servidor em jogo de espada/arma
-if firetouchinterest and tool then
-local handle=tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true)
-if handle then
+local handle=tool and (tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true))
+if handle and firetouchinterest then
+local c=0
 for _,p in ipairs(e.m:GetDescendants()) do
 if p:IsA("BasePart") then
-pcall(function() firetouchinterest(handle,p,0) firetouchinterest(handle,p,1) end)
-end
-end
-end
-end
--- 3.5) zera a vida no teu lado também (jogo que confia no cliente)
-pcall(function()
-if e.h.Health>0 then
-e.h:TakeDamage(math.max(tonumber(e.h.MaxHealth) or 100,1)*100)
-e.h.Health=0
-pcall(function() e.h:ChangeState(Enum.HumanoidStateType.Dead) end)
-end
-end)
--- 4) ataque nativo do jogo (botão ⚔️ / sinais) mirando no NPC
-pcall(function() if SX and SX.attackOnce then SX.attackOnce() end end)
--- 5) se o NPC for seu (network owner): manda pro void -> o servidor destroi e ele morre de verdade
-local ok,own=pcall(function() return isnetworkowner and isnetworkowner(r) end)
-if ok and own then
-pcall(function()
-r.Anchored=false
-local piv=e.m:GetPivot()
-if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end
-e.m:PivotTo(CFrame.new(piv.Position.X,voidY(),piv.Position.Z)*(piv-piv.Position))
-r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
-end)
-end
-end
-
--- ⚡ v1.23 ANIQUEILAR: morte instantânea em TODOS os NPCs do raio de uma vez
--- camadas: vida 0 + dano enorme + estado Dead + para de levantar + colapsa (BreakJoints)
--- + toque da arma em todas as partes + se for seu (network owner) manda pro void (servidor mata de vez)
-local function annihilateOne(e,handle,maxParts)
-local m,h,r=e.m,e.h,e.r
-pcall(function()
-local mx=math.max(tonumber(h.MaxHealth) or 100,100)
-if h.TakeDamage then h:TakeDamage(mx*100) end
-h.Health=0
-pcall(function() h:ChangeState(Enum.HumanoidStateType.Dead) end)
-pcall(function() h:SetStateEnabled(Enum.HumanoidStateType.GettingUp,false) end)
-pcall(function() h.PlatformStand=true end)
-end)
-pcall(function() if m.BreakJoints then m:BreakJoints() end end)
-if handle then
-local c=0
-for _,p in ipairs(m:GetDescendants()) do
-if p:IsA("BasePart") then
 c=c+1
-if c<=(maxParts or 30) then pcall(function() firetouchinterest(handle,p,0) firetouchinterest(handle,p,1) end) end
+if c<=16 then pcall(function() firetouchinterest(handle,p,0) firetouchinterest(handle,p,1) end) end
 end
 end
 end
-local ok,own=pcall(function() return isnetworkowner and isnetworkowner(r) end)
-if ok and own then
-pcall(function()
-r.Anchored=false
-local piv=m:GetPivot()
-if not sunkSet[m] then sunkSet[m]=piv.Position.Y-40 end
-m:PivotTo(CFrame.new(piv.Position.X,voidY(),piv.Position.Z)*(piv-piv.Position))
-r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
-r.AssemblyAngularVelocity=Vector3.zero
-end)
 end
-end
-aniquilarTodos=function(root,rad)
-local ch=player.Character
-local hum=ch and ch:FindFirstChildOfClass("Humanoid")
-local tool=bestWeapon()
-if tool and hum and not tool:IsDescendantOf(ch) then pcall(function() hum:EquipTool(tool) end) end
-if not tool and ch then tool=ch:FindFirstChildOfClass("Tool") end
-local handle=tool and (tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true))
-local n=0
+local function pickTarget(root,rad,now)
+local best,bd=nil,math.huge
 for _,e in ipairs(listNPCs()) do
 local r=e.r
-if r.Parent and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) then
-n=n+1
-annihilateOne(e,handle)
-if n>=150 then break end
+local h=e.h
+if r.Parent and h.Health>0 and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) then
+local bad=killBad[e.m]
+if not bad or bad<now then
+local d=(r.Position-root.Position).Magnitude
+if d<bd then best=e bd=d end
 end
 end
-return n
 end
-local annCache=setmetatable({},{__mode="k"})
-local function annihilateStep(root,rad)
+return best
+end
+local function killAuraStep(root,rad)
 local now=os.clock()
-if now-(AURA.at or 0)<0.05 then return end
-AURA.at=now
-local ch=player.Character
-local hum=ch and ch:FindFirstChildOfClass("Humanoid")
-local tool=bestWeapon()
-if tool and hum and not tool:IsDescendantOf(ch) then pcall(function() hum:EquipTool(tool) end) end
-if not tool and ch then tool=ch:FindFirstChildOfClass("Tool") end
-local handle=tool and (tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true))
-local any=false
-for _,e in ipairs(listNPCs()) do
+local cur=AURA.lock
+if cur then
+local e=cur.e
 local r=e.r
-if r.Parent and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) then
-if now-(annCache[e.m] or 0)>0.35 then
-annCache[e.m]=now
-annihilateOne(e,handle,8)
-any=true
+local h=e.h
+local still=r.Parent and h.Health>0 and (r.Position-root.Position).Magnitude<=rad+30 and not dormant(e.m,r)
+if still then
+if h.Health<cur.hp-0.01 then cur.hp=h.Health cur.t=now end
+if now-cur.t>2.5 then
+killBad[e.m]=now+3
+still=false
 end
 end
+if not still then
+if e.m and (not r.Parent or h.Health<=0) then killBad[e.m]=nil end
+cur=nil
 end
-if not any then return end
+end
+if not cur then
+local ne=pickTarget(root,rad,now)
+if not ne then AURA.lock=nil return end
+cur={e=ne,hp=ne.h.Health,t=now}
+AURA.lock=cur
+end
+local e=cur.e
+local r=e.r
+faceTarget(root,r)
+if now-(AURA.kt or 0)>=0.05 then
+AURA.kt=now
+local tool=equipWeapon()
+attackTarget(e,tool)
+end
+if now-infoT>0.25 then
+infoT=now
+local hp=math.max(e.h.Health,0)
+diag.Text="🎯 "..e.m.Name.." ❤️ "..string.format("%.0f",hp).."/"..string.format("%.0f",e.h.MaxHealth).." • alvo "..(os.clock()-cur.t>0.8 and "sem dano?" or "ok")
+end
 end
 local function killStep()
 if not AURA.kill then return end
 local root=getRoot()
 if not root then return end
 local rad=tonumber(radBox.Text) or 150
-if AURA.mode==4 then annihilateStep(root,rad) return end
-if AURA.mode==3 then killRealStep(root,rad) return end
+if AURA.mode>=3 then killAuraStep(root,rad) return end
 local vy=voidY()
 for _,e in ipairs(listNPCs()) do
 local r=e.r
@@ -2029,6 +2188,709 @@ end
 RS.Heartbeat:Connect(pullStep)
 RS.Stepped:Connect(pullStep)
 
+-- 🎫 v1.25 ABA CÓDIGO: pega o código copiável (pedra/forja/redeem), cola no campo do jogo e confirma N vezes
+;(function()
+content=pages.CODIGO
+SANTIX_DUP=SANTIX_DUP or {}
+local D=SANTIX_DUP
+D.CONF={"resgatar","usar","aplicar","confirmar","colar","entregar","criar","receber","adicionar","duplicar","multiplicar","gerar","ok","fortify","fortalecer","aprimorar","forjar","forge","craft","fabricar","confirm","select"}
+D.COPY={"copiar","copy"}
+D.busy=false
+D.stop=false
+local codeBox,timesBox,delayBox,stLbl
+local function cleanText(o)
+local t=string.gsub(tostring(o.Text or ""),"<[^>]+>","")
+return string.lower(t)
+end
+local function cleanName(o)
+return string.lower(tostring(o.Name or ""))
+end
+local function hasWord(s,list)
+for _,w in ipairs(list) do
+if string.find(s,w,1,true) then return true end
+end
+return false
+end
+local function mine(o)
+if not o then return true end
+local ok,r=pcall(function()
+if o:IsDescendantOf(gui) then return true end
+local w=SANTIX_PEDRAS and SANTIX_PEDRAS.inv and SANTIX_PEDRAS.inv.win
+if w and o:IsDescendantOf(w) then return true end
+local sg=o:FindFirstAncestorOfClass("ScreenGui")
+if sg and string.find(string.lower(sg.Name),"santix",1,true) then return true end
+return false
+end)
+return ok and r
+end
+local function guiVisible(o)
+local ok,v=pcall(visible,o)
+return ok and v
+end
+D.clip=function()
+local ok,v=pcall(function()
+if getclipboard then return getclipboard() end
+if readclipboard then return readclipboard() end
+return nil
+end)
+if ok and type(v)=="string" and v~="" then return v end
+return nil
+end
+D.copyBtn=function()
+local best,bd=nil,math.huge
+local sc=workspace.CurrentCamera.ViewportSize
+local mid=Vector2.new(sc.X/2,sc.Y/2)
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not mine(o) and guiVisible(o) and o.AbsoluteSize.X>0 then
+local s=cleanText(o)
+if (s~="" and #s<=24 and hasWord(s,D.COPY)) or hasWord(cleanName(o),D.COPY) then
+local c=o.AbsolutePosition+o.AbsoluteSize/2+GS:GetGuiInset()
+local d=(c-mid).Magnitude
+if d<bd then best=o bd=d end
+end
+end
+end
+return best
+end
+D.box=function()
+local best,ba=nil,0
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("TextBox") and not mine(o) and o.TextEditable and guiVisible(o) and o.AbsoluteSize.X>=50 and o.AbsoluteSize.Y>=16 then
+local ok2,foc=pcall(function() return o:IsFocused() end)
+if ok2 and foc then return o end
+local a=o.AbsoluteSize.X*o.AbsoluteSize.Y
+if a>ba then best=o ba=a end
+end
+end
+return best
+end
+D.btn=function(words,bp)
+local best,bd=nil,math.huge
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not mine(o) and guiVisible(o) and o.AbsoluteSize.X>0 then
+local s=cleanText(o)
+if (s~="" and #s<=24 and hasWord(s,words)) or hasWord(cleanName(o),words) then
+local d=0
+if bp then
+local c=o.AbsolutePosition+o.AbsoluteSize/2
+d=(c-bp).Magnitude
+end
+if d<bd then best=o bd=d end
+end
+end
+end
+return best
+end
+D.tap=function(o)
+if not o then return false end
+local c=o.AbsolutePosition+o.AbsoluteSize/2+GS:GetGuiInset()
+pressAt(c.X,c.Y,0.06,8)
+return true
+end
+D.say=function(t)
+if stLbl then stLbl.Text=t end
+if statusLabel then statusLabel.Text=t end
+end
+D.paste=function(txt)
+local b=D.box()
+if not b then return false,"não achei a caixa de texto (abra a tela da pedra/forja)" end
+local bp=b.AbsolutePosition+b.AbsoluteSize/2
+pcall(function() b:CaptureFocus() end)
+task.wait(0.06)
+b.Text=txt
+task.wait(0.06)
+pcall(function() b:ReleaseFocus(true) end)
+task.wait(0.22)
+local c=D.btn(D.CONF,bp)
+if c then D.tap(c) end
+return true,c and ("ok: "..c:GetFullName()) or "sem botão de confirmar"
+end
+D.run=function(times,code)
+if D.busy then return end
+D.busy=true
+D.stop=false
+task.spawn(function()
+local n=math.clamp(math.floor(tonumber(times) or 1),1,500)
+if not code or code=="" then code=D.clip() end
+if (not code or code=="") then
+local cb=D.copyBtn()
+if cb then
+D.tap(cb)
+task.wait(0.35)
+code=D.clip()
+end
+end
+if not code or code=="" then
+D.busy=false
+D.say("⚠️ não peguei o código — toque em COPIAR na pedra e tente de novo")
+return
+end
+if codeBox then codeBox.Text=code end
+local delay=0.5
+if delayBox then delay=math.clamp(tonumber(delayBox.Text) or 0.5,0.05,5) end
+D.say("👾 código: "..string.sub(code,1,30))
+local doneN=0
+for i=1,n do
+if D.stop then break end
+D.say("👾 colando "..i.."/"..n.." • código "..string.sub(code,1,18))
+local ok,msg=D.paste(code)
+if not ok then
+D.say("⚠️ "..tostring(msg))
+break
+end
+doneN=i
+if i<n then task.wait(delay) end
+end
+D.busy=false
+D.say("✅ colado/confirmado "..doneN.."/"..n.."x")
+end)
+end
+task.spawn(function()
+while gui.Parent do
+task.wait(0.6)
+if D.auto then
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not mine(o) and not o:GetAttribute("sxdup") then
+local s=cleanText(o)
+if (s~="" and #s<=24 and hasWord(s,D.COPY)) or hasWord(cleanName(o),D.COPY) then
+o:SetAttribute("sxdup",true)
+o.Activated:Connect(function()
+task.wait(0.25)
+local code=D.clip()
+if code and code~="" then
+local n=tonumber(timesBox and timesBox.Text) or 10
+D.run(n,code)
+end
+end)
+end
+end
+end
+end
+end
+end)
+codeBox=box("📋 Código (copiado da pedra ou digitado)","",0,0,370,30)
+timesBox=box("🔁 vezes","10",0,38,110,30)
+delayBox=box("⏱️ delay (s)","0.5",118,38,120,30)
+local getBtn=btn("📋 PEGAR",246,38,124,30,function()
+local cb=D.copyBtn()
+if cb then
+D.tap(cb)
+task.wait(0.4)
+end
+local c=D.clip()
+if c and c~="" then
+codeBox.Text=c
+D.say("📋 código: "..string.sub(c,1,32))
+else
+D.say("⚠️ nada no clipboard — o botão COPIAR do jogo não foi achado; toque nele na mão e toque 📋 PEGAR")
+end
+end)
+btn("👾 DUPLICAR CÓDIGO",0,78,175,32,function()
+local code=codeBox.Text~="" and codeBox.Text or nil
+D.run(tonumber(timesBox.Text) or 10,code)
+end)
+local autoBtn=btn("🎯 AUTO: OFF",RX,78,175,32,function()
+D.auto=not D.auto
+autoBtn.Text=D.auto and "🎯 AUTO: ON" or "🎯 AUTO: OFF"
+autoBtn.BackgroundColor3=D.auto and ON or OFF
+D.say(D.auto and "🎯 aperte COPIAR no jogo que o script cola/duplica sozinho" or "🎯 auto desligado")
+end)
+btn("📥 COLAR 1 VEZ",0,118,175,32,function()
+task.spawn(function()
+local code=codeBox.Text~="" and codeBox.Text or D.clip()
+if not code or code=="" then D.say("⚠️ sem código — copie/digite primeiro") return end
+local ok,msg=D.paste(code)
+D.say(ok and ("📥 "..tostring(msg)) or ("⚠️ "..tostring(msg)))
+end)
+end)
+btn("⛔ PARAR",RX,118,175,32,function()
+D.stop=true
+D.busy=false
+D.say("⛔ parado")
+end)
+btn("🔎 ACHAR CAMPO/BOTÃO",0,158,175,32,function()
+local lines={}
+lines[#lines+1]="TELAS VISÍVEIS (filhas do MainGui):"
+local pg=player:FindFirstChild("PlayerGui")
+local shown=0
+if pg then
+for _,o in ipairs(pg:GetDescendants()) do
+if shown>=14 then break end
+if (o:IsA("ScreenGui") or o:IsA("Frame")) and not mine(o) and guiVisible(o) and o.Name~="" then
+local p=o.Parent
+if p and p.Name=="MainGui" then
+shown=shown+1
+lines[#lines+1]="  "..o.Name.." ("..o.ClassName..")"
+end
+end
+end
+end
+lines[#lines+1]=""
+local b=D.box()
+lines[#lines+1]="CAIXA: "..(b and (b:GetFullName().." ["..tostring(b.Text).."]") or "não achada")
+local cb=D.copyBtn()
+lines[#lines+1]="COPIAR: "..(cb and cb:GetFullName() or "não achado")
+lines[#lines+1]=""
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if #lines>=70 then break end
+if o:IsA("TextBox") and not mine(o) and guiVisible(o) then
+lines[#lines+1]="BOX: "..o.Name.." @ "..o:GetFullName().." txt="..string.sub(tostring(o.Text or ""),1,24)
+elseif o:IsA("GuiButton") and not mine(o) and guiVisible(o) and o.AbsoluteSize.X>0 then
+local s=cleanText(o)
+local nm=cleanName(o)
+if (s~="" and #s<=24 and hasWord(s,D.CONF)) or hasWord(nm,{"confirm","fortify","craftall","copy","copiar","usar","resgatar"}) then
+lines[#lines+1]="BTN: "..o.Name.." ["..string.sub(s,1,24).."] @ "..o:GetFullName()
+end
+end
+end
+if SANTIX_SHOWTXT then SANTIX_SHOWTXT(lines) end
+end)
+btn("🎟️ USAR CÓDIGO(S)",RX,158,175,32,function()
+local list={}
+for c in string.gmatch(tostring(codeBox.Text or ""),"[^,;%s]+") do list[#list+1]=c end
+if #list==0 then D.say("⚠️ digite o(s) código(s) na caixa separados por vírgula") return end
+task.spawn(function()
+local RSv=game:GetService("ReplicatedStorage")
+local ok1,mod=pcall(function() return require(RSv.Framework.Systems.CodesSystem.CodesUtil) end)
+if not ok1 or type(mod)~="table" or not mod.ClientUseCodeFire then
+D.say("⚠️ não achei CodesUtil nesse jogo — use 👾 DUPLICAR CÓDIGO (cola na caixa do jogo)")
+return
+end
+local sent=0
+for _,c in ipairs(list) do
+local ok2=pcall(function() mod:ClientUseCodeFire(c) end)
+if not ok2 then ok2=pcall(function() mod.ClientUseCodeFire(c) end) end
+if ok2 then sent=sent+1 end
+D.say("🎟️ "..sent.."/"..#list.." código(s) enviado(s)...")
+task.wait(1.2)
+end
+D.say("🎟️ "..sent.."/"..#list.." enviado(s) — confira no jogo")
+end)
+end)
+stLbl=new("TextLabel",{Position=UDim2.fromOffset(0,198),Size=UDim2.fromOffset(370,42),BackgroundTransparency=1,Text="abra a pedra no inventário → toque COPIAR (ou 📋 PEGAR) → 👾 DUPLICAR CÓDIGO. O jogo cola o código no campo e confirma N vezes.",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(170,255,220),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+new("TextLabel",{Position=UDim2.fromOffset(0,242),Size=UDim2.fromOffset(370,38),BackgroundTransparency=1,Text="v1.26: usa o COPIAR do jogo + a caixa de texto (código/forja). Casa o botão por TEXTO ou NOME (Confirm/Copy/Fortify), escolhe a maior TextBox visível fora do painel e aperta o botão mais perto dela. 🔎 ACHAR lista as telas visíveis do MainGui (ScreenDiscordCode, ScreenFortifyDetail, ScreenAccessoryCraft...).",Font=Enum.Font.GothamBold,TextSize=10,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+end)()
+-- 🚂🥚 v1.25 ABA AUTO: baús e ovos com as pastas reais (TreasureChests / DragonEggs / EnemyNpc), prompt segurado e ataque
+;(function()
+content=pages.AUTO
+local autoChest,autoEgg=false,false
+local chestBtn,eggBtn,killBtnA,listBtn,autoLbl,npcFirstBtn
+local CKW={"chest","bau","baú","crate","treasure","tesouro","cofre"}
+local EKW={"egg","ovo","ninho","nest"}
+local LKW={"loot","drop","pedra","stone","ore","minério","minerio","ferro","alma","soul","ouro","gold","moeda","coin","cristal","crystal","gema","gem","esmeralda"}
+local CAT_FOLDERS={chest={"TreasureChests"},egg={"DragonEggs"}}
+local NPC_FOLDERS={"EnemyNpc","NPCs","Mobs","Enemies","Entities","WorldEnemys"}
+local cCache,eCache={},{}
+local scanT=0
+local cur=nil
+local curSince=0
+local state="idle"
+local promptA=nil
+local holdStart,holdDur=0,0
+local promptScanT=0
+local openedFlag=false
+local busy=false
+local prevAtk=nil
+local lastTried={}
+local lootT=0
+local npcT,npcV=0,false
+local npcFirst=true
+local function low(s) return string.lower(tostring(s or "")) end
+local function nameHas(name,keys)
+local l=low(name)
+for _,k in ipairs(keys) do if string.find(l,k,1,true) then return true end end
+return false
+end
+local function isCharDesc(o)
+local ch=player.Character
+if ch and (o==ch or o:IsDescendantOf(ch)) then return true end
+for _,pl in ipairs(Players:GetPlayers()) do
+local c=pl.Character
+if c and (o==c or o:IsDescendantOf(c)) then return true end
+end
+return false
+end
+local function hasHum(o)
+if o:FindFirstChildOfClass("Humanoid") then return true end
+local m=o:IsA("Model") and o or o:FindFirstAncestorOfClass("Model")
+if m and m:FindFirstChildOfClass("Humanoid") then return true end
+return false
+end
+local function folderObjs(cat)
+local out={}
+local seen={}
+local function walk(f,depth)
+for _,c in ipairs(f:GetChildren()) do
+if c:IsA("BasePart") or c:IsA("Model") then
+if not seen[c] then seen[c]=true out[#out+1]=c end
+elseif depth<4 and #c:GetChildren()>0 then
+walk(c,depth+1)
+end
+end
+end
+for _,fn in ipairs(CAT_FOLDERS[cat] or {}) do
+local f=workspace:FindFirstChild(fn)
+if f then walk(f,1) end
+end
+return out
+end
+local function rescan()
+cCache={}; eCache={}
+for _,o in ipairs(folderObjs("chest")) do cCache[#cCache+1]=o end
+for _,o in ipairs(folderObjs("egg")) do eCache[#eCache+1]=o end
+local seenC,seenE={},{}
+for _,o in ipairs(cCache) do seenC[o]=true end
+for _,o in ipairs(eCache) do seenE[o]=true end
+local n=0
+for _,o in ipairs(workspace:GetDescendants()) do
+n=n+1
+if n>12000 then break end
+if o:IsA("BasePart") or o:IsA("Model") then
+local kind=nil
+if nameHas(o.Name,CKW) then kind="c" elseif nameHas(o.Name,EKW) then kind="e" end
+if kind and not isCharDesc(o) and not hasHum(o) then
+local obj=o
+if o:IsA("BasePart") then
+local m=o:FindFirstAncestorOfClass("Model")
+if m and nameHas(m.Name,kind=="c" and CKW or EKW) and not isCharDesc(m) and not hasHum(m) then obj=m end
+end
+if kind=="c" and not seenC[obj] then seenC[obj]=true table.insert(cCache,obj) end
+if kind=="e" and not seenE[obj] then seenE[obj]=true table.insert(eCache,obj) end
+end
+end
+end
+end
+local function alive(o)
+if not o then return false end
+if not o.Parent then return false end
+local ok,r=pcall(function() return o:IsA("BasePart") or o:IsA("Model") end)
+return ok and r
+end
+local function posOf(o)
+if not o then return nil end
+if o:IsA("BasePart") then return o.Position end
+local ok,p=pcall(function() return o:GetPivot().Position end)
+if ok and p then return p end
+local pp=o.PrimaryPart or o:FindFirstChildWhichIsA("BasePart",true)
+return pp and pp.Position or nil
+end
+local function roundOf(o)
+local p=o
+while p and p~=workspace do
+local n=tonumber(string.match(p.Name,"^[Rr]ound%s*(%d+)$"))
+if n then return n end
+p=p.Parent
+end
+return 0
+end
+local function npcAlive()
+local now=os.clock()
+if now-npcT<0.4 then return npcV end
+npcT=now
+local a=false
+for _,fn in ipairs(NPC_FOLDERS) do
+local f=workspace:FindFirstChild(fn)
+if f then
+for _,h in ipairs(f:GetDescendants()) do
+if h:IsA("Humanoid") and h.Health>0 then a=true break end
+end
+end
+if a then break end
+end
+npcV=a
+return a
+end
+local function grabLoot(center)
+local root=getRoot()
+if not root or not firetouchinterest then return 0 end
+local base=center or root.Position
+local n=0
+local c=0
+for _,o in ipairs(workspace:GetDescendants()) do
+c=c+1
+if c>12000 then break end
+if o:IsA("BasePart") and nameHas(o.Name,LKW) and not isCharDesc(o) then
+if (o.Position-base).Magnitude<=35 then
+pcall(function() firetouchinterest(root,o,0) firetouchinterest(root,o,1) end)
+n=n+1
+end
+end
+end
+return n
+end
+local function setAtk(v)
+if slots.attack.on~=v then pcall(setSlot,"attack",v) end
+end
+local function stopHold()
+if promptA then pcall(function() promptA:InputHoldEnd() end) end
+promptA=nil
+end
+local function restoreAuto(mark)
+stopHold()
+if cur and mark then lastTried[cur]=os.clock()+60 end
+if prevAtk==false and not farm then pcall(setSlot,"attack",false) end
+prevAtk=nil
+busy=false
+cur=nil
+state="idle"
+end
+local function findPrompt(o)
+local root=getRoot()
+local best,bd=nil,math.huge
+for _,v in ipairs(o:GetDescendants()) do
+if v:IsA("ProximityPrompt") and v.Enabled then
+local part=v.Parent
+if part and part:IsA("BasePart") then
+local d=root and (part.Position-root.Position).Magnitude or 0
+if d<bd then best=v bd=d end
+end
+end
+end
+return best
+end
+local function promptGone(o)
+if not o or not o.Parent then return true end
+local n=low(o.Name)
+if string.find(n,"open",1,true) or string.find(n,"opened",1,true) or string.find(n,"broken",1,true) then return true end
+local p=findPrompt(o)
+if not p then return true end
+if not p.Enabled then return true end
+return false
+end
+local function holdPrompt(p)
+promptA=p
+local dur=0.5
+pcall(function() dur=math.max(p.HoldDuration,0.1) end)
+holdDur=dur
+holdStart=os.clock()
+local ok=pcall(function() p:InputHoldBegin() end)
+if not ok and fireproximityprompt then pcall(fireproximityprompt,p,dur) end
+end
+local function startObj(o)
+cur=o
+curSince=os.clock()
+state="approach"
+promptA=nil
+openedFlag=false
+busy=true
+prevAtk=slots.attack.on
+if prevAtk==false then setAtk(true) end
+end
+chestBtn=btn("🚂 AUTO BAÚS: OFF",0,0,175,32,function()
+autoChest=not autoChest
+chestBtn.Text=autoChest and "🚂 AUTO BAÚS: ON" or "🚂 AUTO BAÚS: OFF"
+chestBtn.BackgroundColor3=autoChest and ON or OFF
+end)
+eggBtn=btn("🥚 AUTO OVOS: OFF",RX,0,175,32,function()
+autoEgg=not autoEgg
+eggBtn.Text=autoEgg and "🥚 AUTO OVOS: ON" or "🥚 AUTO OVOS: OFF"
+eggBtn.BackgroundColor3=autoEgg and ON or OFF
+end)
+killBtnA=btn("☠️ MATAR NPCs: OFF",0,40,175,32,function()
+AURA.mode=4
+AURA.kill=not AURA.kill
+AURA.lock=nil
+if AURA.refresh then AURA.refresh() end
+if AURA.kill and takeOwnership then pcall(takeOwnership) end
+killBtnA.Text=AURA.kill and "☠️ MATAR NPCs: ON" or "☠️ MATAR NPCs: OFF"
+killBtnA.BackgroundColor3=AURA.kill and ON or OFF
+end)
+local radBoxA=box("📏 Raio (studs)","99999",RX,40,175,32)
+listBtn=btn("🔎 LISTAR BAÚS/OVOS",0,80,175,32,function()
+rescan()
+local lines={"BAÚS ("..#cCache..") — pasta TreasureChests",""}
+for i,o in ipairs(cCache) do
+if i>40 then break end
+table.insert(lines,i..") "..o:GetFullName())
+end
+table.insert(lines,"")
+table.insert(lines,"OVOS ("..#eCache..") — pasta DragonEggs")
+for i,o in ipairs(eCache) do
+if i>40 then break end
+table.insert(lines,i..") "..o:GetFullName())
+end
+if SANTIX_SHOWTXT then SANTIX_SHOWTXT(lines) else statusLabel.Text="🚂 "..#cCache.." baús • 🥚 "..#eCache.." ovos" end
+end)
+local autoDrops=false
+local dropsBtn
+dropsBtn=btn("🧲 AUTO DROPS: OFF",RX,80,175,32,function()
+autoDrops=not autoDrops
+dropsBtn.Text=autoDrops and "🧲 AUTO DROPS: ON" or "🧲 AUTO DROPS: OFF"
+dropsBtn.BackgroundColor3=autoDrops and ON or OFF
+if autoDrops then
+local n=grabLoot(nil)
+statusLabel.Text="🧲 auto drops ON — toquei em "..n.." drop(s) agora"
+else
+statusLabel.Text="🧲 auto drops OFF"
+end
+end)
+task.spawn(function()
+while gui.Parent do
+task.wait(0.8)
+if autoDrops and getRoot() then grabLoot(nil) end
+end
+end)
+
+btn("♻️ DESTRAVAR ALVOS",0,120,175,32,function()
+lastTried={}
+restoreAuto(false)
+statusLabel.Text="♻️ alvos destravados"
+end)
+npcFirstBtn=btn("🛡️ NPC PRIMEIRO: ON",RX,120,175,32,function()
+npcFirst=not npcFirst
+npcFirstBtn.Text=npcFirst and "🛡️ NPC PRIMEIRO: ON" or "🛡️ NPC PRIMEIRO: OFF"
+npcFirstBtn.BackgroundColor3=npcFirst and ON or OFF
+end)
+npcFirstBtn.BackgroundColor3=ON
+local maxSecA=box("⏱️ Máx seg por objeto","25",0,158,175,30)
+local espOn=false
+local hl={}
+local espBtn=btn("👁️ ESP: OFF",RX,158,175,30,function()
+espOn=not espOn
+espBtn.Text=espOn and "👁️ ESP: ON" or "👁️ ESP: OFF"
+espBtn.BackgroundColor3=espOn and ON or OFF
+end)
+task.spawn(function()
+while gui.Parent do
+task.wait(0.5)
+if espOn then
+local want={}
+for _,o in ipairs(eCache) do if alive(o) then want[o]=Color3.fromRGB(255,235,80) end end
+for _,o in ipairs(cCache) do if alive(o) then want[o]=Color3.fromRGB(255,150,40) end end
+for o in pairs(hl) do if not want[o] or not o.Parent then pcall(function() hl[o]:Destroy() end) hl[o]=nil end end
+for o,col in pairs(want) do
+if o.Parent and not hl[o] then
+pcall(function()
+local h=Instance.new("Highlight")
+h.FillColor=col
+h.OutlineColor=Color3.new(1,1,1)
+h.FillTransparency=0.65
+h.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
+h.Adornee=o
+h.Parent=o
+hl[o]=h
+end)
+end
+end
+else
+for o,h in pairs(hl) do pcall(function() h:Destroy() end) end
+hl={}
+end
+end
+end)
+autoLbl=new("TextLabel",{Position=UDim2.fromOffset(0,194),Size=UDim2.fromOffset(370,46),BackgroundTransparency=1,Text="desligado — ligue AUTO BAÚS / AUTO OVOS",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(190,255,230),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+new("TextLabel",{Position=UDim2.fromOffset(0,244),Size=UDim2.fromOffset(370,38),BackgroundTransparency=1,Text="v1.26: acha TreasureChests e DragonEggs (pastas do jogo) + nome no mapa; chega em cima, segura o ProximityPrompt (InputHoldBegin/End), espera abrir e bate. Com NPC vivo em EnemyNpc, espera o round. AUTO DROPS (no lugar do antigo PEGAR AGORA) varre drops a cada 0,8s.",Font=Enum.Font.GothamBold,TextSize=9,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+task.spawn(function()
+while gui.Parent do
+task.wait(0.05)
+if not autoChest and not autoEgg then
+if busy then restoreAuto(false) end
+cur=nil
+autoLbl.Text="desligado — ligue AUTO BAÚS / AUTO OVOS"
+else
+local now=os.clock()
+if now-scanT>2 then
+scanT=now
+rescan()
+end
+local root=getRoot()
+if not root then
+autoLbl.Text="sem personagem"
+elseif npcFirst and npcAlive() then
+if busy then restoreAuto(false) end
+autoLbl.Text="🛡️ NPC vivo em "..(workspace:FindFirstChild("EnemyNpc") and "EnemyNpc" or "NPC").." — esperando o round acabar (ou desligue NPC PRIMEIRO)"
+else
+local rad=tonumber(radBoxA.Text) or 99999
+local limit=math.clamp(tonumber(maxSecA.Text) or 25,5,120)
+if cur and not alive(cur) then restoreAuto(false) end
+if cur and now-curSince>limit then restoreAuto(true) end
+if not cur then
+local best,bk=nil,math.huge
+local function consider(o)
+if not alive(o) then return end
+if lastTried[o] and lastTried[o]>now then return end
+local p=posOf(o)
+if not p then return end
+local d=(p-root.Position).Magnitude
+if d>rad then return end
+local key=math.max(roundOf(o),0)*100000+d
+if key<bk then best=o bk=key end
+end
+if autoChest then
+for _,o in ipairs(cCache) do consider(o) end
+end
+if autoEgg then
+for _,o in ipairs(eCache) do consider(o) end
+end
+if best then startObj(best) end
+end
+if cur then
+local pp=posOf(cur)
+if not pp then
+restoreAuto(false)
+else
+pcall(function()
+root.CFrame=CFrame.new(pp+Vector3.new(0,3,0))
+root.AssemblyLinearVelocity=Vector3.zero
+root.AssemblyAngularVelocity=Vector3.zero
+end)
+if state=="approach" then
+if now-promptScanT>=0.3 then
+promptScanT=now
+promptA=findPrompt(cur)
+end
+if promptA and promptA.Parent then
+local part=promptA.Parent
+local dist=part:IsA("BasePart") and (root.Position-part.Position).Magnitude or 0
+if dist<=12 then
+holdPrompt(promptA)
+state="interact"
+end
+elseif now-curSince>2 then
+state="attack"
+setAtk(true)
+end
+elseif state=="interact" then
+if promptA and promptA.Parent then
+if now-holdStart>=holdDur then
+stopHold()
+state="wait_open"
+curSince=now
+promptScanT=0
+end
+else
+stopHold()
+state="wait_open"
+curSince=now
+promptScanT=0
+end
+elseif state=="wait_open" then
+if now-promptScanT>=0.3 then
+promptScanT=now
+openedFlag=promptGone(cur)
+end
+if openedFlag or now-curSince>8 then
+state="attack"
+setAtk(true)
+end
+else
+if not slots.attack.on then setAtk(true) end
+end
+if now-lootT>0.5 then
+lootT=now
+grabLoot(pp)
+end
+local kind=nameHas(cur.Name,CKW) and "🚂 baú" or "🥚 ovo"
+autoLbl.Text=kind..": "..cur.Name.." • "..state.." • 🚂 "..#cCache.." • 🥚 "..#eCache.." • ☠️ "..(AURA.kill and "ON" or "OFF")
+end
+else
+autoLbl.Text="🔎 nada achado • 🚂 "..#cCache.." baús • 🥚 "..#eCache.." ovos"
+end
+end
+end
+end
+end)
+end)()
 end
 local farmBtn
 content=pages.FARM
@@ -2131,6 +2993,13 @@ return o
 end
 end
 return nil
+end
+SANTIX_FIND_FORGE=function()
+local z=findForgeZone()
+if not z then return nil end
+local root=z
+while root and root.Parent and root.Parent~=player.PlayerGui do root=root.Parent end
+return z,root
 end
 -- o marcador (martelo) e o elemento fino que se mexe na altura da zona
 local forgeMarkMoveT=0
@@ -2299,6 +3168,119 @@ end
 end
 showBox(lines)
 end)
+btn("📈 MULTIPLICAR PEDRAS DA FORJA ×",0,40,370,32,function()
+local n=(SANTIX_PEDRAS and SANTIX_PEDRAS.qty and SANTIX_PEDRAS.qty()) or 2
+if not SANTIX_MULFORGE then statusLabel.Text="🔨 multiplicador da forja indisponível" return end
+local ch,msg=SANTIX_MULFORGE(n)
+if ch and ch>0 then statusLabel.Text="🔨 multipliquei "..ch.." número(s) da forja por "..tostring(type(msg)=="number" and msg or n)
+else statusLabel.Text="🔨 forja: "..tostring(msg or "nada para multiplicar") end
+end)
+btn("🪨 SCANEAR PEDRAS (inventário + forja)",0,80,370,32,function()
+if SANTIX_PEDRAS and SANTIX_PEDRAS.inv then
+SANTIX_PEDRAS.inv.run(true)
+statusLabel.Text="🪨 "..#SANTIX_PEDRAS.inv.cands.." alvo(s) • "..#SANTIX_PEDRAS.inv.tools.." item(ns)"
+else
+statusLabel.Text="🪨 scanner indisponível"
+end
+end)
+-- ✨ v1.26 EXTRAS: AUTO CRAFT ALL + AUTO FORTIFY/UPGRADE (botões das telas ScreenAccessoryCraft / ScreenFortifyDetail / pets / ascend)
+;(function()
+SANTIX_EXTRAS=SANTIX_EXTRAS or {}
+local X=SANTIX_EXTRAS
+X.craft=false
+X.fortify=false
+local function lowS(s) return string.lower(tostring(s or "")) end
+local function topScreen(o)
+local n=o
+while n and n.Parent and not n.Parent:IsA("ScreenGui") do n=n.Parent end
+if n and n.Parent and n.Parent:IsA("ScreenGui") then return lowS(n.Name) end
+return ""
+end
+local function underTabs(o)
+local p=o
+while p and p~=player.PlayerGui do
+if p.Name=="Tabs" then return true end
+p=p.Parent
+end
+return false
+end
+local function btnOk(o)
+if not o or not o.Parent then return false end
+if o:IsDescendantOf(gui) then return false end
+if not visible(o) then return false end
+if o.AbsoluteSize.X<8 or o.AbsoluteSize.Y<8 then return false end
+local d=o:FindFirstChild("Disable",true)
+if d and d:IsA("GuiObject") and d.Visible then return false end
+return true
+end
+local CRAFT_SCREENS={screenaccessorycraft=true}
+local FORT_SCREENS={screenfortifydetail=true,screenfortify=true,screenpetsfortifyandupgradedetail=true,screenascend=true,screenascendreward=true}
+local function findCraft()
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and btnOk(o) and lowS(o.Name)=="craftall" and CRAFT_SCREENS[topScreen(o)] then return o end
+end
+return nil
+end
+local function findFort()
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and btnOk(o) and not underTabs(o) then
+local sc=topScreen(o)
+if FORT_SCREENS[sc] then
+local nm=lowS(o.Name)
+local tx=lowS(o.Text)
+if nm=="fortify" or nm=="upgrade" or nm=="craft"
+or string.find(tx,"fortify",1,true) or string.find(tx,"fortalecer",1,true) or string.find(tx,"aprimorar",1,true)
+or string.find(tx,"upgrade",1,true) or string.find(tx,"melhorar",1,true) then
+return o
+end
+end
+end
+end
+return nil
+end
+local function tap(o)
+if not o then return end
+pcall(function()
+local c=o.AbsolutePosition+o.AbsoluteSize/2+GS:GetGuiInset()
+pressAt(c.X,c.Y,0.06,6)
+end)
+if firesignal then
+for _,sig in ipairs({"Activated","MouseButton1Click"}) do pcall(function() firesignal(o[sig]) end) end
+end
+end
+local lastTapT=0
+local craftBtn,fortBtn
+craftBtn=btn("🔨 AUTO CRAFT ALL: OFF",0,120,370,32,function()
+X.craft=not X.craft
+craftBtn.Text=X.craft and "🔨 AUTO CRAFT ALL: ON" or "🔨 AUTO CRAFT ALL: OFF"
+craftBtn.BackgroundColor3=X.craft and ON or OFF
+statusLabel.Text=X.craft and "🔨 craft all ligado — abra a tela de craft (ele aperta Fabricar Tudo)" or "🔨 auto craft all desligado"
+end)
+fortBtn=btn("⬆️ AUTO FORTIFY/UPGRADE: OFF",0,160,370,32,function()
+X.fortify=not X.fortify
+fortBtn.Text=X.fortify and "⬆️ AUTO FORTIFY/UPGRADE: ON" or "⬆️ AUTO FORTIFY/UPGRADE: OFF"
+fortBtn.BackgroundColor3=X.fortify and ON or OFF
+statusLabel.Text=X.fortify and "⬆️ fortify ligado — abra a tela da forja/pet/skill e ele aperta Fortify/Upgrade" or "⬆️ auto fortify desligado"
+end)
+label("craft all = botão CraftAll da ScreenAccessoryCraft; fortify = Fortify/Upgrade da ScreenFortifyDetail, pets e ascend (ignora abas Tabs).",0,200,370,44,Color3.fromRGB(255,200,120),10)
+task.spawn(function()
+while gui.Parent do
+task.wait(0.3)
+if X.craft or X.fortify then
+if os.clock()-lastTapT>0.22 then
+local target=nil
+if X.craft then target=findCraft() end
+if not target and X.fortify then target=findFort() end
+if target then
+lastTapT=os.clock()
+tap(target)
+statusLabel.Text="✨ "..(X.craft and "craft" or "fortify")..": "..target:GetFullName()
+end
+end
+end
+end
+end)
+end)()
 
 -- 🧭 anda em espiral pra carregar NPC que ainda nao apareceu (streaming)
 local function searchStep()
@@ -2476,7 +3458,7 @@ end)
 -- 📌 fixa no -9 do chão (com alvo segue o NPC; sem alvo fica parado onde estava)
 RS.Heartbeat:Connect(function()
 if not farm then holdPos=nil return end
-if AURA.kill and (AURA.hover or AURA.mode==3) then return end
+if AURA.kill and (AURA.hover or AURA.mode>=3) then return end
 local root=getRoot()
 if not root then return end
 if not target then
@@ -2542,7 +3524,7 @@ end)
 
 RS.Stepped:Connect(function()
 if not farm or (not target and not holdPos) then return end
-if AURA.kill and (AURA.hover or AURA.mode==3) then return end
+if AURA.kill and (AURA.hover or AURA.mode>=3) then return end
 local ch=player.Character
 if not ch then return end
 if holdPos then
@@ -3092,7 +4074,7 @@ end
 init()
 end
 
-print("[SANTIX] v1.23 carregado")
+print("[SANTIX] v1.26 carregado")
 -- FIM
 
 end)
