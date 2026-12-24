@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20 (renomeada v1.22): abas PEDRAS (multiplicar inventário) + FPS BOOST + kill aura modo MATAR | v1.23: aba PEDRAS com SCAN profundo + kill aura modo ANIQUEILAR | v1.24: kill aura real focada no alvo + multiplicar pedras da forja + aba AUTO (baús e ovos) | v1.25: aba CÓDIGO (copiar/colar código da pedra + CodesUtil) + AUTO com pastas reais (TreasureChests/DragonEggs/EnemyNpc) + ESP + dump completo no TXT | v1.26: FORJA com AUTO CRAFT ALL (ScreenAccessoryCraft.CraftAll) + AUTO FORTIFY/UPGRADE (ScreenFortifyDetail/pets/ascend) + ANTI-AFK + AUTO DROPS + PEDRAS com nomes de ore do jogo (RoyalCompass, Frostheart, Hellstone, Blackhole, BloodHeart, Wildcore, Apocalypse) + CÓDIGO casa botão por NOME (Confirm/Copy/Fortify)
+-- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20 (renomeada v1.22): abas PEDRAS (multiplicar inventário) + FPS BOOST + kill aura modo MATAR | v1.23: aba PEDRAS com SCAN profundo + kill aura modo ANIQUEILAR | v1.24: kill aura real focada no alvo + multiplicar pedras da forja + aba AUTO (baús e ovos) | v1.25: aba CÓDIGO (copiar/colar código da pedra + CodesUtil) + AUTO com pastas reais (TreasureChests/DragonEggs/EnemyNpc) + ESP + dump completo no TXT | v1.26: FORJA com AUTO CRAFT ALL (ScreenAccessoryCraft.CraftAll) + AUTO FORTIFY/UPGRADE (ScreenFortifyDetail/pets/ascend) + ANTI-AFK + AUTO DROPS + PEDRAS com nomes de ore do jogo (RoyalCompass, Frostheart, Hellstone, Blackhole, BloodHeart, Wildcore, Apocalypse) + CÓDIGO casa botão por NOME (Confirm/Copy/Fortify) | v1.28: ZERAR VIDA 5 camadas + roleta 👹/😓 por alvo (roda no Heartbeat; 👹 some/afunda, 😓 revive/anda) + FORJA com 🎰 FORJAR + DUPE 2x (toque duplo no botão Forja) + dump PEDRAS salva TODAS as linhas (remotes, prompts, textboxes)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -78,6 +78,7 @@ OFF=Color3.fromRGB(22,11,46)
 ON=Color3.fromRGB(125,55,225)
 ACC=Color3.fromRGB(165,90,255)
 TITLE_TEXT="EQP CAØS SANTIX" -- nome do painel (texto simples)
+SANTIX_ROLETA={enabled=true}
 
 -- 🖼️ INTERFACE
 local gui=Instance.new("ScreenGui")
@@ -115,7 +116,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v1.26</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v1.28</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -349,7 +350,7 @@ end)
 fpsInfo=label("",0,158,370,20,Color3.fromRGB(150,255,200),12)
 end
 
--- 🛡️ v1.26 ANTI-AFK (mexe o mouse a cada 60s pra não levar kick por inatividade)
+-- 🛡️ v1.28 ANTI-AFK (mexe o mouse a cada 60s pra não levar kick por inatividade)
 ;(function()
 SANTIX_EXTRAS=SANTIX_EXTRAS or {}
 local X=SANTIX_EXTRAS
@@ -374,6 +375,29 @@ end) end
 end
 end
 end)
+end)()
+
+-- 🎰 v1.28 ROLETA DO ZERAR: mostra o alvo girando 👹/😓 e crava o resultado
+;(function()
+content=pages.AJUSTES
+local rb,tb
+local function refresh()
+if not rb then return end
+local on=not (SANTIX_ROLETA and SANTIX_ROLETA.enabled==false)
+rb.Text=on and "🎰 ROLETA DO ZERAR: ON" or "🎰 ROLETA DO ZERAR: OFF"
+rb.BackgroundColor3=on and ON or OFF
+end
+rb=btn("🎰 ROLETA DO ZERAR: ON",0,224,175,28,function()
+SANTIX_ROLETA=SANTIX_ROLETA or {}
+SANTIX_ROLETA.enabled=not (SANTIX_ROLETA.enabled~=false)
+if not SANTIX_ROLETA.enabled and SANTIX_ROLETA.hide then SANTIX_ROLETA.hide() end
+refresh()
+statusLabel.Text=SANTIX_ROLETA.enabled and "🎰 roleta do zerar vida ON" or "🎰 roleta do zerar vida OFF"
+end)
+tb=btn("🎲 TESTAR ROLETA",RX,224,175,28,function()
+if SANTIX_ROLETA and SANTIX_ROLETA.test then SANTIX_ROLETA.test() end
+end)
+refresh()
 end)()
 
 -- 🪨 v1.24 ABA PEDRAS: scanner profundo do SEU inventário (Player, Backpack, PlayerGui, ReplicatedStorage, atributos, Values, Tools e números da UI)
@@ -748,15 +772,6 @@ pcall(function()
 if writefile then writefile("SANTIX_scan_pedras.txt",data) ok=true end
 end)
 if ok then statusLabel.Text="💾 salvo em SANTIX_scan_pedras.txt ("..#src.." linhas, pasta do executor)"
-else statusLabel.Text="❌ executor sem writefile — copie do 📋 VER ACHADOS" end
-end
-inv.save=function()
-local data=table.concat(inv.lines,"\n")
-local ok=false
-pcall(function()
-if writefile then writefile("SANTIX_scan_pedras.txt",data) ok=true end
-end)
-if ok then statusLabel.Text="💾 salvo em SANTIX_scan_pedras.txt (pasta do executor)"
 else statusLabel.Text="❌ executor sem writefile — copie do 📋 VER ACHADOS" end
 end
 inv.apply=function()
@@ -2043,84 +2058,346 @@ end
 RS.Heartbeat:Connect(godStep)
 RS.Stepped:Connect(godStep)
 
--- 💥 ZERAR VIDA FORTE v7.12: roda em 3 momentos por frame e usa 3 camadas:
---  1) zera a vida (e mantém zerada se o jogo curar) -> vale no seu lado / em jogos que confiam no cliente
---  2) DANO POR TOQUE: encosta a arma que você está segurando (Handle) nos NPCs do raio com firetouchinterest.
---     É o único jeito daqui que gera dano REAL no servidor em jogos de espada/arma por toque (precisa do executor ter firetouchinterest e de uma Tool equipada)
---  3) NPC que você controla: se a vida chegou a 0 e ele ainda está de pé, manda pro fundo (a queda mata de verdade)
-local touchT,equipT=0,0
+-- 💥 ZERAR VIDA v1.28: 5 camadas de dano real + roleta por alvo (👹 morreu / 😓 falhou)
+--  1) zera a vida local (jogos que confiam no cliente)
+--  2) DANO POR TOQUE: firetouchinterest do Handle em TODAS as partes dos NPCs no raio
+--  3) ATAQUE REAL do jogo (mesmo caminho do kill aura: SX.attackOnce/burst + Tool:Activate)
+--  4) HANDLE TELEPORT: leva a arma 1 frame pra dentro do NPC e dispara o toque
+--  5) NPC que você controla: quebra as juntas e manda pro fundo (a queda mata no servidor)
+--  roleta: gira 👹/😓 com o nome do alvo; cravou quando o NPC some (👹) ou revive/fica (😓)
+;(function()
+local ZERO_WIN=3.2
+local watch=setmetatable({},{__mode="k"})
+local retry=setmetatable({},{__mode="k"})
+local list={}
+local dmgT,atkT,faceT,handleT,sinkT,eqT=0,0,0,0,0,0
+local busyH=false
+local R=SANTIX_ROLETA or {}
+SANTIX_ROLETA=R
+if R.enabled==nil then R.enabled=true end
+
+-- 🎰 roleta (overlay próprio, acima do painel)
+do
+local g=Instance.new("ScreenGui")
+g.Name="SANTIXROLETA"
+g.DisplayOrder=99999
+g.ResetOnSpawn=false
+g.IgnoreGuiInset=true
+local f=Instance.new("Frame")
+f.Name="Roleta"
+f.Size=UDim2.fromOffset(300,106)
+f.AnchorPoint=Vector2.new(0.5,0)
+f.Position=UDim2.new(0.5,0,0,8)
+f.BackgroundColor3=Color3.fromRGB(14,10,22)
+f.BackgroundTransparency=0.12
+f.BorderSizePixel=0
+f.Visible=false
+f.Parent=g
+local c=Instance.new("UICorner")
+c.CornerRadius=UDim.new(0,16)
+c.Parent=f
+local st=Instance.new("UIStroke")
+st.Color=Color3.fromRGB(165,90,255)
+st.Thickness=2
+st.Transparency=0.25
+st.Parent=f
+local nm=Instance.new("TextLabel")
+nm.Size=UDim2.new(1,-20,0,22)
+nm.Position=UDim2.new(0,10,0,6)
+nm.BackgroundTransparency=1
+nm.Font=Enum.Font.GothamBold
+nm.TextSize=13
+nm.TextColor3=Color3.fromRGB(235,225,255)
+nm.Text="🎰 roleta do zerar vida"
+nm.Parent=f
+local e1=Instance.new("TextLabel")
+e1.Size=UDim2.fromOffset(60,42)
+e1.AnchorPoint=Vector2.new(0.5,0)
+e1.Position=UDim2.new(0.22,0,0,28)
+e1.BackgroundTransparency=1
+e1.Font=Enum.Font.GothamBlack
+e1.TextSize=30
+e1.Text="👹"
+e1.Parent=f
+local em=Instance.new("TextLabel")
+em.Size=UDim2.fromOffset(44,42)
+em.AnchorPoint=Vector2.new(0.5,0)
+em.Position=UDim2.new(0.5,0,0,32)
+em.BackgroundTransparency=1
+em.Font=Enum.Font.GothamBlack
+em.TextSize=20
+em.Text="🎰"
+em.TextColor3=Color3.fromRGB(255,210,130)
+em.Parent=f
+local e2=Instance.new("TextLabel")
+e2.Size=UDim2.fromOffset(60,42)
+e2.AnchorPoint=Vector2.new(0.5,0)
+e2.Position=UDim2.new(0.78,0,0,28)
+e2.BackgroundTransparency=1
+e2.Font=Enum.Font.GothamBlack
+e2.TextSize=30
+e2.Text="😓"
+e2.Parent=f
+local mk=Instance.new("TextLabel")
+mk.Size=UDim2.fromOffset(30,18)
+mk.AnchorPoint=Vector2.new(0.5,0)
+mk.Position=UDim2.new(0.22,0,0,68)
+mk.BackgroundTransparency=1
+mk.Font=Enum.Font.GothamBlack
+mk.TextSize=16
+mk.TextColor3=Color3.fromRGB(255,255,255)
+mk.Text="▲"
+mk.Parent=f
+local rs=Instance.new("TextLabel")
+rs.Size=UDim2.new(1,-20,0,20)
+rs.Position=UDim2.new(0,10,0,84)
+rs.BackgroundTransparency=1
+rs.Font=Enum.Font.GothamBold
+rs.TextSize=12
+rs.TextColor3=Color3.fromRGB(255,230,150)
+rs.Text=""
+rs.Parent=f
+local okp=pcall(function() g.Parent=(gethui and gethui()) or game:GetService("CoreGui") end)
+if not okp or not g.Parent then pcall(function() g.Parent=player:WaitForChild("PlayerGui") end) end
+R.gui=g
+R.frame=f
+R.mode="idle"
+R.untilT=0
+R.show=function(name)
+if not R.enabled or not f or not f.Parent then return end
+f.Visible=true
+nm.Text="🎰 "..tostring(name or "alvo")
+rs.Text=""
+mk.Visible=true
+mk.Position=UDim2.new(0.22,0,0,68)
+R.mode="spin"
+R.untilT=0
+e1.TextColor3=Color3.new(1,1,1)
+e2.TextColor3=Color3.new(1,1,1)
+e1.TextSize=30
+e2.TextSize=30
+end
+R.result=function(name,ok)
+if not R.enabled or not f or not f.Parent then return end
+f.Visible=true
+nm.Text="🎰 "..tostring(name or "alvo")
+R.mode="result"
+R.untilT=os.clock()+2.6
+mk.Visible=false
+if ok then
+rs.Text="👹 MORREU!"
+rs.TextColor3=Color3.fromRGB(120,255,160)
+e1.TextSize=38
+e2.TextSize=22
+e2.TextColor3=Color3.fromRGB(130,130,130)
+else
+rs.Text="😓 FALHOU..."
+rs.TextColor3=Color3.fromRGB(255,120,120)
+e2.TextSize=38
+e1.TextSize=22
+e1.TextColor3=Color3.fromRGB(130,130,130)
+end
+end
+R.hide=function()
+if f then f.Visible=false end
+R.mode="idle"
+end
+R.test=function()
+if not R.enabled then return end
+f.Visible=true
+nm.Text="🎰 teste"
+rs.Text=""
+mk.Visible=true
+R.mode="test"
+task.delay(2.0,function() if R then R.result("teste",math.random()<0.5) end end)
+end
+task.spawn(function()
+local t=0
+while g.Parent do
+task.wait(0.05)
+t=t+0.05
+if R.mode=="spin" or R.mode=="test" then
+mk.Visible=true
+local p=(math.sin(t*13)+1)/2
+mk.Position=UDim2.new(0.22+0.56*p,0,0,68)
+e1.TextSize=(p>0.5) and 34 or 26
+e2.TextSize=(p>0.5) and 26 or 34
+elseif R.mode=="result" then
+if os.clock()>=R.untilT then R.mode="idle" f.Visible=false end
+end
+end
+end)
+end
+
+local function resolve(w,ok)
+if w.res then return end
+w.res=ok and "ok" or "fail"
+watch[w.m]=nil
+for i=#list,1,-1 do if list[i]==w then table.remove(list,i) end end
+if not ok then retry[w.m]=os.clock()+5 end
+if R.result then R.result(w.name,ok) end
+end
+local function addWatch(e,h,r,now)
+local w=watch[e.m]
+if w then return w end
+if retry[e.m] and now<retry[e.m] then return nil end
+w={m=e.m,h=h,r=r,name=tostring(e.m.Name),t0=now,v0=r.Position,alive=false,moved=false,res=nil}
+watch[e.m]=w
+list[#list+1]=w
+if R.mode~="result" and R.show then R.show(w.name) end
+return w
+end
+local function touchAll(handle,e,maxParts)
+if not handle or not firetouchinterest then return end
+local n=0
+for _,p in ipairs(e.m:GetDescendants()) do
+if p:IsA("BasePart") then
+n=n+1
+if n<=maxParts then pcall(function() firetouchinterest(handle,p,0) firetouchinterest(handle,p,1) end) end
+end
+end
+end
+local function handleTouch(e,handle)
+if busyH or not handle or not handle.Parent then return end
+busyH=true
+task.spawn(function()
+local orig=handle.CFrame
+local r=e.r
+if r and r.Parent then pcall(function() handle.CFrame=r.CFrame*CFrame.new(0,1,0) end) end
+task.wait()
+if handle and handle.Parent then touchAll(handle,e,20) end
+task.wait()
+pcall(function() if handle and handle.Parent then handle.CFrame=orig end end)
+busyH=false
+end)
+end
+
 local function zeroStep()
-if not AURA.zero then return end
+if not AURA.zero then
+if #list>0 then
+for _,w in ipairs(list) do watch[w.m]=nil end
+list={}
+end
+if R.mode~="idle" then R.hide() end
+return
+end
 local ch=player.Character
 local root=getRoot()
 if not root or not ch then return end
 local rad=tonumber(radBox.Text) or 150
 local now=os.clock()
--- arma na mão
-local handle
-if firetouchinterest then
-local tool=ch:FindFirstChildOfClass("Tool")
-if not tool and now-equipT>1 then
-equipT=now
-local hum=ch:FindFirstChildOfClass("Humanoid")
-local bp=player:FindFirstChildOfClass("Backpack")
-local t=bp and bp:FindFirstChildOfClass("Tool")
-if hum and t then pcall(function() hum:EquipTool(t) end) end
+local tool
+if now-eqT>1 then
+eqT=now
+tool=equipWeapon()
+else
+tool=ch:FindFirstChildOfClass("Tool")
 end
-if tool then
-handle=tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true)
-end
-end
-local doTouch=handle and now-touchT>0.1
-if doTouch then touchT=now end
+local handle=tool and (tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true))
 local near={}
 for _,e in ipairs(listNPCs()) do
 local r=e.r
-if r.Parent and not dormant(e.m,r) then
+if r.Parent then
 local d=(r.Position-root.Position).Magnitude
-if d<=rad then table.insert(near,{e=e,d=d}) end
+if d<=rad then near[#near+1]={e=e,d=d} end
 end
 end
-table.sort(near,function(x,y) return x.d<y.d end)
-local touched=0
+table.sort(near,function(a,b) return a.d<b.d end)
+-- camada 1: vida local + watch (todo frame)
+local idx=0
 for _,it in ipairs(near) do
+idx=idx+1
 local e=it.e
-local r,h=e.r,e.h
+local h=e.h
+local w=watch[e.m]
+if w and h.Health>0 and now-w.t0>0.7 then w.alive=true end
+if h.Parent then
+pcall(function() if h.Health>0 then h.Health=0 end end)
+pcall(function() h:TakeDamage(math.max(h.MaxHealth or 100,1)*10) end)
+pcall(function() if h.ChangeState then h:ChangeState(Enum.HumanoidStateType.Dead) end end)
+end
+if idx<=6 then addWatch(e,h,e.r,now) end
+end
+-- camada 2: toque em TODAS as partes (0.07s)
+if now-dmgT>=0.07 then
+dmgT=now
+if handle then
+local n=0
+for _,it in ipairs(near) do
+n=n+1
+if n<=6 then touchAll(handle,it.e,8) end
+end
+end
+end
+-- camada 3: ataque real no foco mais perto (0.10s), igual ao kill aura
+if now-atkT>=0.10 and #near>0 then
+atkT=now
+local e=near[1].e
+if now-faceT>0.5 and near[1].d>12 then
+faceT=now
+pcall(faceTarget,root,e.r)
+end
+task.spawn(function() pcall(attackTarget,e,tool) end)
+end
+-- camada 4: teleporta o Handle pra dentro de 1 NPC (0.28s)
+if now-handleT>=0.28 and handle and not busyH and #near>0 then
+handleT=now
+local pick=nil
+for _,it in ipairs(near) do
+if it.e.h.Parent and it.e.h.Health<=0 then pick=it.e break end
+end
+if pick then handleTouch(pick,handle) end
+end
+-- camada 5: NPC que eu controlo -> quebra juntas + manda pro fundo (0.45s)
+if now-sinkT>=0.45 then
+sinkT=now
+local gY=groundRef(root)
+local n=0
+for _,it in ipairs(near) do
+n=n+1
+if n>8 then break end
+local e=it.e
+local r=e.r
+local h=e.h
+if owned(r) then
 pcall(function()
--- camada 1: vida
-if h.Health>0 then
-h.Health=0
-h:TakeDamage(math.max(h.MaxHealth,1)*10)
-pcall(function() h:ChangeState(Enum.HumanoidStateType.Dead) end)
+for _,p in ipairs(e.m:GetDescendants()) do
+if p:IsA("BasePart") then p:BreakJoints() end
 end
 end)
--- camada 2: dano por toque (até 8 NPCs mais próximos por rodada)
-if doTouch and touched<8 then
-touched=touched+1
-pcall(function()
-firetouchinterest(handle,r,0)
-firetouchinterest(handle,r,1)
-local head=e.m:FindFirstChild("Head")
-if head and head:IsA("BasePart") then
-firetouchinterest(handle,head,0)
-firetouchinterest(handle,head,1)
-end
-end)
-end
--- camada 3: NPC seu e ainda de pé -> manda pro fundo
-if r.Position.Y>-400 and owned(r) and h.Health<=0 then
+if h.Health<=0 and r.Position.Y>gY-800 then
 pcall(function()
 local piv=e.m:GetPivot()
 if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end
-e.m:PivotTo(CFrame.new(piv.Position.X,groundRef(root)-999,piv.Position.Z)*(piv-piv.Position))
+e.m:PivotTo(CFrame.new(piv.Position.X,gY-999,piv.Position.Z)*(piv-piv.Position))
 r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
 end)
 end
 end
 end
+end
+-- roleta: resolve cada alvo (sumiu/afundou = 👹 | reviveu/moveu = 😓)
+for i=#list,1,-1 do
+local w=list[i]
+local m,h,r=w.m,w.h,w.r
+if not m.Parent or not h or not h.Parent or not r or not r.Parent then
+resolve(w,true)
+else
+if h.Health>0 and now-w.t0>0.9 then w.alive=true end
+if not w.moved and (r.Position-w.v0).Magnitude>8 then w.moved=true end
+if r.Position.Y<w.v0.Y-25 then
+resolve(w,true)
+elseif (w.alive or w.moved) and now-w.t0>1.2 then
+resolve(w,false)
+elseif now-w.t0>ZERO_WIN then
+resolve(w,not w.alive and not w.moved)
+end
+end
+end
+end
 RS.Heartbeat:Connect(zeroStep)
-RS.Stepped:Connect(zeroStep)
 RS.RenderStepped:Connect(zeroStep)
+end)()
 
 -- 👑 mantém o controle e mostra quantos NPCs perto você realmente controla / quantos estão ancorados
 task.spawn(function()
@@ -2468,7 +2745,7 @@ D.say("🎟️ "..sent.."/"..#list.." enviado(s) — confira no jogo")
 end)
 end)
 stLbl=new("TextLabel",{Position=UDim2.fromOffset(0,198),Size=UDim2.fromOffset(370,42),BackgroundTransparency=1,Text="abra a pedra no inventário → toque COPIAR (ou 📋 PEGAR) → 👾 DUPLICAR CÓDIGO. O jogo cola o código no campo e confirma N vezes.",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(170,255,220),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
-new("TextLabel",{Position=UDim2.fromOffset(0,242),Size=UDim2.fromOffset(370,38),BackgroundTransparency=1,Text="v1.26: usa o COPIAR do jogo + a caixa de texto (código/forja). Casa o botão por TEXTO ou NOME (Confirm/Copy/Fortify), escolhe a maior TextBox visível fora do painel e aperta o botão mais perto dela. 🔎 ACHAR lista as telas visíveis do MainGui (ScreenDiscordCode, ScreenFortifyDetail, ScreenAccessoryCraft...).",Font=Enum.Font.GothamBold,TextSize=10,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+new("TextLabel",{Position=UDim2.fromOffset(0,242),Size=UDim2.fromOffset(370,38),BackgroundTransparency=1,Text="v1.28: COPIAR/colar só vale se a tela tiver caixa de texto (ex: ScreenDiscordCode). Na FORJA não existe campo de código: pra pedra render 2x use aba FORJA → 🎰 FORJAR + DUPE 2x (toque duplo no botão Forja/Confirm) e 🔨 AUTO FORJA. 🔎 ACHAR mostra as telas e botões.",Font=Enum.Font.GothamBold,TextSize=10,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
 end)()
 -- 🚂🥚 v1.25 ABA AUTO: baús e ovos com as pastas reais (TreasureChests / DragonEggs / EnemyNpc), prompt segurado e ataque
 ;(function()
@@ -2779,7 +3056,7 @@ end
 end
 end)
 autoLbl=new("TextLabel",{Position=UDim2.fromOffset(0,194),Size=UDim2.fromOffset(370,46),BackgroundTransparency=1,Text="desligado — ligue AUTO BAÚS / AUTO OVOS",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(190,255,230),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
-new("TextLabel",{Position=UDim2.fromOffset(0,244),Size=UDim2.fromOffset(370,38),BackgroundTransparency=1,Text="v1.26: acha TreasureChests e DragonEggs (pastas do jogo) + nome no mapa; chega em cima, segura o ProximityPrompt (InputHoldBegin/End), espera abrir e bate. Com NPC vivo em EnemyNpc, espera o round. AUTO DROPS (no lugar do antigo PEGAR AGORA) varre drops a cada 0,8s.",Font=Enum.Font.GothamBold,TextSize=9,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+new("TextLabel",{Position=UDim2.fromOffset(0,244),Size=UDim2.fromOffset(370,38),BackgroundTransparency=1,Text="v1.28: acha TreasureChests e DragonEggs (pastas do jogo) + nome no mapa; chega em cima, segura o ProximityPrompt (InputHoldBegin/End), espera abrir e bate. Com NPC vivo em EnemyNpc, espera o round. AUTO DROPS (no lugar do antigo PEGAR AGORA) varre drops a cada 0,8s.",Font=Enum.Font.GothamBold,TextSize=9,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
 task.spawn(function()
 while gui.Parent do
 task.wait(0.05)
@@ -3036,7 +3313,27 @@ print("[SANTIX] marcador da forja =",best:GetFullName())
 end
 return forgeMark
 end
+local function tapForgeBtn(b,id)
+if not b or not b.Parent then return false end
+local c=b.AbsolutePosition+b.AbsoluteSize/2+GS:GetGuiInset()
+pressAt(c.X,c.Y,0.03,id)
+return true
+end
 local function forgeClick()
+if SANTIX_FORGE_DUP and SANTIX_FORGE_MAIN then
+local b=SANTIX_FORGE_MAIN()
+if b then
+tapForgeBtn(b,11)
+task.delay(0.035,function()
+if not tapForgeBtn(b,12) then
+local b2=SANTIX_FORGE_MAIN and SANTIX_FORGE_MAIN()
+if b2 then tapForgeBtn(b2,12) end
+end
+end)
+statusLabel.Text="🎰 forja: toque DUPLO em "..b.Name.." (2x)"
+return
+end
+end
 local x,y=slotPos("attack",true)
 pressAt(x,y,0.03,4)
 statusLabel.Text="🔨 forja: toquei!"
@@ -3157,13 +3454,15 @@ local lines={}
 local z=findForgeZone()
 lines[1]=z and ("ZONA: "..z:GetFullName()) or "ZONA: não achei (abra a barra da forja e tente de novo)"
 lines[2]=forgeMark and ("MARCADOR: "..forgeMark:GetFullName()) or "MARCADOR: ainda não vi nada se mexendo"
+local bt=SANTIX_FORGE_MAIN and SANTIX_FORGE_MAIN()
+lines[3]=bt and ("BOTÃO FORJA: "..bt:GetFullName().."  texto="..tostring(bt.Text)) or "BOTÃO FORJA: não achei (abra a tela da Forja)"
 for _,o in ipairs(player.PlayerGui:GetDescendants()) do
-if #lines>=24 then break end
-if o:IsA("GuiObject") and not o:IsDescendantOf(gui) and o.Visible and o.AbsoluteSize.Y>=6 and o.AbsoluteSize.Y<=150
-and o.AbsoluteSize.X>=15
-and (colorMatch(o,isOrange) or colorMatch(o,isYellow)) then
-local c=o.BackgroundColor3
-table.insert(lines,string.format("%s %.0f,%.0f,%.0f  %.0fx%.0f  %s",o.ClassName,c.R*255,c.G*255,c.B*255,o.AbsoluteSize.X,o.AbsoluteSize.Y,o:GetFullName()))
+if #lines>=26 then break end
+if o:IsA("GuiButton") and not o:IsDescendantOf(gui) and o.Visible and o.AbsoluteSize.X>=10 and o.AbsoluteSize.Y>=10 then
+local okv,v=pcall(visible,o)
+if okv and v then
+table.insert(lines,string.format("BTN %s  %s  %s",tostring(o.Name),tostring(o.Text),o:GetFullName()))
+end
 end
 end
 showBox(lines)
@@ -3183,7 +3482,7 @@ else
 statusLabel.Text="🪨 scanner indisponível"
 end
 end)
--- ✨ v1.26 EXTRAS: AUTO CRAFT ALL + AUTO FORTIFY/UPGRADE (botões das telas ScreenAccessoryCraft / ScreenFortifyDetail / pets / ascend)
+-- ✨ v1.28 EXTRAS: AUTO CRAFT ALL + AUTO FORTIFY/UPGRADE (botões das telas ScreenAccessoryCraft / ScreenFortifyDetail / pets / ascend)
 ;(function()
 SANTIX_EXTRAS=SANTIX_EXTRAS or {}
 local X=SANTIX_EXTRAS
@@ -3278,6 +3577,68 @@ statusLabel.Text="✨ "..(X.craft and "craft" or "fortify")..": "..target:GetFul
 end
 end
 end
+end
+end)
+end)()
+
+-- 🎰 v1.28 FORJA + DUPE 2x: acha o botão Forja/Confirm da tela aberta e dá dois toques rápidos (o 2º é a corrida do 2x)
+;(function()
+content=pages.FORJA
+SANTIX_FORGE_DUP=false
+SANTIX_FORGE_MAIN=function()
+local vp=workspace.CurrentCamera.ViewportSize
+local best,bs=nil,-1e18
+for _,o in ipairs(player.PlayerGui:GetDescendants()) do
+if o:IsA("GuiButton") and not o:IsDescendantOf(gui) and o.AbsoluteSize.X>=10 and o.AbsoluteSize.Y>=10 then
+local okv,v=pcall(visible,o)
+if okv and v then
+local path=o:GetFullName()
+local nm=string.lower(tostring(o.Name or ""))
+local tx=string.lower(string.gsub(tostring(o.Text or ""),"<[^>]+>",""))
+local score=0
+if string.find(path,"Left/Fortify",1,true) or (string.find(path,"ScreenFortifyDetail",1,true) and nm=="fortify") then score=100
+elseif string.find(path,"ScreenFortify",1,true) and string.find(path,"BtnFrame/Confirm",1,true) then score=90
+elseif string.find(path,"ScreenAccessoryCraft",1,true) and (nm=="craft" or nm=="craftall") then score=80
+elseif nm=="fortify" or nm=="forge" or nm=="forjar" then score=60
+elseif string.find(path,"Screen",1,true) and (string.find(tx,"forj",1,true) or string.find(tx,"fortif",1,true) or string.find(tx,"fabricar",1,true)) then score=40
+end
+if score>0 and o.AbsolutePosition.Y>vp.Y*0.25 then
+local sc=score-(o.AbsolutePosition.Y/vp.Y)*5
+if sc>bs then bs=sc best=o end
+end
+end
+end
+end
+return best
+end
+local dupOn=false
+local dupBtn
+dupBtn=btn("🎰 FORJAR + DUPE 2x: OFF",0,248,370,30,function()
+dupOn=not dupOn
+SANTIX_FORGE_DUP=dupOn
+dupBtn.Text=dupOn and "🎰 FORJAR + DUPE 2x: ON" or "🎰 FORJAR + DUPE 2x: OFF"
+dupBtn.BackgroundColor3=dupOn and ON or OFF
+if dupOn then
+if not autoForge then
+autoForge=true
+forgeZone,forgeMark,forgeLastX=nil,nil,nil
+forgeHist={}
+forgeWaitStop=false
+forgeLead=FORGE_LEAD
+forgeBtn.Text="🔨 AUTO FORJA: ON"
+forgeBtn.BackgroundColor3=ON
+end
+local b=SANTIX_FORGE_MAIN()
+if b then
+local c=b.AbsolutePosition+b.AbsoluteSize/2+GS:GetGuiInset()
+pressAt(c.X,c.Y,0.03,11)
+task.delay(0.04,function() pcall(function() pressAt(c.X,c.Y,0.03,12) end) end)
+statusLabel.Text="🎰 forjar+dupe ON — toquei 2x em "..b.Name
+else
+statusLabel.Text="🎰 forjar+dupe ON — abra a tela da Forja com os materiais nos slots (não achei o botão Forja ainda)"
+end
+else
+statusLabel.Text="🎰 forjar+dupe OFF"
 end
 end)
 end)()
@@ -4074,7 +4435,7 @@ end
 init()
 end
 
-print("[SANTIX] v1.26 carregado")
+print("[SANTIX] v1.28 carregado")
 -- FIM
 
 end)
