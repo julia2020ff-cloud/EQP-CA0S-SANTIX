@@ -1,4 +1,5 @@
--- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20 (renomeada v1.22): abas PEDRAS (multiplicar inventário) + FPS BOOST + kill aura modo MATAR | v1.23: aba PEDRAS com SCAN profundo + kill aura modo ANIQUEILAR | v1.24: kill aura real focada no alvo + multiplicar pedras da forja + aba AUTO (baús e ovos) | v1.25: aba CÓDIGO (copiar/colar código da pedra + CodesUtil) + AUTO com pastas reais (TreasureChests/DragonEggs/EnemyNpc) + ESP + dump completo no TXT | v1.26: FORJA com AUTO CRAFT ALL (ScreenAccessoryCraft.CraftAll) + AUTO FORTIFY/UPGRADE (ScreenFortifyDetail/pets/ascend) + ANTI-AFK + AUTO DROPS + PEDRAS com nomes de ore do jogo (RoyalCompass, Frostheart, Hellstone, Blackhole, BloodHeart, Wildcore, Apocalypse) + CÓDIGO casa botão por NOME (Confirm/Copy/Fortify) | v1.28: ZERAR VIDA 5 camadas + roleta 👹/😓 por alvo (roda no Heartbeat; 👹 some/afunda, 😓 revive/anda) + FORJA com 🎰 FORJAR + DUPE 2x (toque duplo no botão Forja) + dump PEDRAS salva TODAS as linhas (remotes, prompts, textboxes) | v1.29: AUTO FORJA de volta ao clique original do ataque (timing da zona laranja) • PEDRAS: 💰 MULTIPLICAR DINHEIRO ×, 🎰 GIROS = 999, 🪨 DUPE DROPS ×10 dentro da masmorra (10 toques por drop) • PORTAIS: não passa portal com NPC vivo e não volta em portal já usado • OVOS: abre, encara e bate 4s, depois segue o farm • ZERAR VIDA mais forte (10 NPCs, toque ×12 a cada 0.05s, ataque real 0.05s, burst 3) + 💥 ZERAR + FARM (AO) embaixo do chão sem bater um por um
+-- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20 (renomeada v1.22): abas PEDRAS (multiplicar inventário) + FPS BOOST + kill aura modo MATAR | v1.23: aba PEDRAS com SCAN profundo + kill aura modo ANIQUEILAR | v1.24: kill aura real focada no alvo + multiplicar pedras da forja + aba AUTO (baús e ovos) | v1.25: aba CÓDIGO (copiar/colar código da pedra + CodesUtil) + AUTO com pastas reais (TreasureChests/DragonEggs/EnemyNpc) + ESP + dump completo no TXT | v1.26: FORJA com AUTO CRAFT ALL (ScreenAccessoryCraft.CraftAll) + AUTO FORTIFY/UPGRADE (ScreenFortifyDetail/pets/ascend) + ANTI-AFK + AUTO DROPS + PEDRAS com nomes de ore do jogo (RoyalCompass, Frostheart, Hellstone, Blackhole, BloodHeart, Wildcore, Apocalypse) + CÓDIGO casa botão por NOME (Confirm/Copy/Fortify) | v1.28: ZERAR VIDA 5 camadas + roleta 👹/😓 por alvo (roda no Heartbeat; 👹 some/afunda, 😓 revive/anda) + FORJA com 🎰 FORJAR + DUPE 2x (toque duplo no botão Forja) + dump PEDRAS salva TODAS as linhas (remotes, prompts, textboxes) | v1.29: AUTO FORJA de volta ao clique original do ataque (timing da zona laranja) • PEDRAS: 💰 MULTIPLICAR DINHEIRO ×, 🎰 GIROS = 999, 🪨 DUPE DROPS ×10 dentro da masmorra (10 toques por drop) • PORTAIS: não passa portal com NPC vivo e não volta em portal já usado • OVOS: abre, encara e bate 4s, depois segue o farm • ZERAR VIDA mais forte (10 NPCs, toque ×12 a cada 0.05s, ataque real 0.05s, burst 3) + 💥 ZERAR + FARM (AO) embaixo do chão sem bater um por um | v1.30: dump novo mapeou o jogo: dinheiro = leaderstats/Coins ("$237K") e Currency1/CurrencyCount; giros de raça = ScreenRace/Reroll/Reroll/Spins ("Rola novamente para a esquerda: N") e RaceSpins; 💰 DINHEIRO × e 🎰 GIROS = 999 agora acertam esses campos (texto/valores/atributos + varredura de memória getgc) + 🎰 AUTO GIRAR RAÇA (clica Rolar/Reroll na tela de raça); PEDRAS reorganizada: 3 linhas de botões | v1.31: PORTAIS nunca repetem portal já usado (lista permanente + marca os portais perto de onde você chega) | ZERAR VIDA sem -9 e sem afundar NPC (mata no chão, farm na superfície quando o ZERAR está ligado) | 📡 REROLL LIVRE (captura e repete RaceRE/RaceRF — o 999 na tela é só visual, o contador real é do servidor)
+
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -116,7 +117,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v1.29</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v1.31</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -406,8 +407,7 @@ content=pages.PEDRAS
 local inv={cands={},tools={},lines={},win=nil}
 local nameBox=box("🔍 nome do item (contém)","pedra",0,0,240,30)
 local qtyBox=box("×","2",250,0,120,30)
-local scanLbl=new("TextLabel",{Position=UDim2.fromOffset(0,156),Size=UDim2.fromOffset(370,34),BackgroundTransparency=1,Text="👆 SCANEAR varre Player, Backpack, PlayerGui, ReplicatedStorage, atributos, Values e números da UI",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(190,175,230),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
-new("TextLabel",{Position=UDim2.fromOffset(0,192),Size=UDim2.fromOffset(370,30),BackgroundTransparency=1,Text="obs: mudança fica no seu cliente; se o jogo guarda o número no servidor, pode voltar. 💰 dinheiro / 🎰 giro 999 / 🪨 dupe drops: botões abaixo.",Font=Enum.Font.GothamBold,TextSize=10,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+local scanLbl=new("TextLabel",{Position=UDim2.fromOffset(0,130),Size=UDim2.fromOffset(370,32),BackgroundTransparency=1,Text="👆 SCANEAR varre Player, Backpack, PlayerGui, ReplicatedStorage, atributos, Values e números da UI",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(190,175,230),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
 
 inv.WORDS={"pedra","stone","rocha","rock","miner","minério","minerio","ore","ferro","iron","carvao","carvão","coal","cristal","crystal","gema","gem","lingote","barra","fragmento","shard","alma","soul","ouro","gold","prata","silver","diamante","diamond","rubi","ruby","esmeralda","ametista"}
 inv.CONT={"invent","mochila","backpack","bag","item","recurso","resource","material","estoque","storage","colecao","coleção","lista"}
@@ -812,21 +812,21 @@ end
 return ch,skip,n
 end
 
-btn("🔍 SCANEAR INVENTÁRIO",0,40,175,32,function()
+btn("🔍 SCANEAR INVENTÁRIO",0,36,175,30,function()
 inv.run(false)
 statusLabel.Text="🪨 "..#inv.cands.." alvo(s) • "..#inv.tools.." item(ns)"
 end)
-btn("📈 MULTIPLICAR ×",RX,40,175,32,function()
+btn("📈 MULTIPLICAR ×",RX,36,175,30,function()
 local ch,skip,n=inv.apply()
 inv.run(false)
 statusLabel.Text="📈 multipliquei "..ch.." alvo(s) do inventário por "..n..(skip>0 and (" ("..skip.." falharam)") or "")
 end)
-btn("📋 VER ACHADOS",0,80,175,32,function()
+btn("📋 VER ACHADOS",0,68,175,30,function()
 if #inv.cands==0 and #inv.tools==0 then inv.run(false) end
 inv.buildLines()
 inv.show()
 end)
-btn("🧱 CLONAR ITENS",RX,80,175,32,function()
+btn("🧱 CLONAR ITENS",RX,68,175,30,function()
 local n=math.clamp(tonumber(qtyBox.Text) or 2,2,200)
 if #inv.tools==0 then inv.scanTools() end
 local made=0
@@ -843,12 +843,12 @@ end
 end
 statusLabel.Text="🧱 copiei "..made.." item(ns) no Backpack"
 end)
-btn("🧭 TUDO DO PLAYER",0,120,175,32,function()
+btn("🧭 TUDO DO PLAYER",0,100,175,30,function()
 inv.dumpAll()
 inv.show()
 statusLabel.Text="🧭 lista completa aberta — veja/💾 salve"
 end)
-btn("💾 SALVAR TXT",RX,120,175,32,function()
+btn("💾 SALVAR TXT",RX,100,175,30,function()
 if #inv.lines==0 then inv.dumpAll() end
 inv.save()
 end)
@@ -856,11 +856,18 @@ SANTIX_SHOWTXT=function(lines)
 inv.lines=lines
 inv.show()
 end
--- 💰 v1.29 DINHEIRO × | 🎰 GIROS = 999 | 🪨 DUPE DROPS (masmorra): multiplica números de dinheiro/giro e toca cada drop 10x
+-- 💰 v1.31 DINHEIRO (leaderstats/Coins "$237K" + Currency1/Gold/CurrencyCount) | 🎰 GIROS (RaceSpins/Reroll/Spins = 999) | 🎰 AUTO GIRAR RAÇA | 🪨 DUPE DROPS (masmorra)
 ;(function()
 content=pages.PEDRAS
-local MONEY_W={"gold","ouro","honor","honra","coin","moeda","dinheiro","money","cash","credit","ticket","detach","cristal","crystal","gem","gema","diamond","diamante","token","lucky","ponto","point","reais"}
-local SPIN_W={"spin","roll","giro","girar","roleta","reroll","sorte","draw","rolag","rolagem"}
+SANTIX_SPINAUTO=false
+local MONEY_W={"coins","coin","gold","ouro","dinheiro","money","cash","currency","currency1","currencycount","honor","honra","honorcoin","moeda","ticket","detach","cristal","crystal","gem","gema","diamond","diamante","bondcoin","seasoncurrency","token","recompensa","ruby"}
+local SPIN_W={"racespin","spins","spin","reroll","giro","girar","rolar"}
+local MONEY_SET,SPIN_SET={},{}
+local function norm(s)
+return string.lower((string.gsub(tostring(s or ""),"[^%w]+","")))
+end
+for _,w in ipairs(MONEY_W) do MONEY_SET[norm(w)]=true end
+for _,w in ipairs(SPIN_W) do SPIN_SET[norm(w)]=true end
 local function hasWord(s,ws)
 local t=string.lower(tostring(s or ""))
 for _,w in ipairs(ws) do
@@ -868,69 +875,104 @@ if string.find(t,w,1,true) then return true end
 end
 return false
 end
+local function exactAny(s,set)
+return set[norm(s)]==true
+end
 local function skipObj(o)
 if o==gui then return true end
 if inv.win and (o==inv.win or (o.IsDescendantOf and o:IsDescendantOf(inv.win))) then return true end
 if o.IsDescendantOf and o:IsDescendantOf(gui) then return true end
 return false
 end
-local function convNum(v,mode,val)
-local nv=(mode=="mul") and (v*val) or val
-if nv==math.floor(nv) then nv=math.floor(nv) end
+local function uiAllowed(pth,kind)
+local t=string.lower(pth)
+if string.find(t,"title",1,true) or string.find(t,"/txt",1,true) or string.find(t,"desc",1,true) or string.find(t,"price",1,true) or string.find(t,"tips",1,true) or string.find(t,"localkey",1,true) or string.find(t,"placeholder",1,true) or string.find(t,"spinbtnframe",1,true) or string.find(t,"multireroll",1,true) then return false end
+if kind=="spin" then
+return string.find(t,"screenrace",1,true)~=nil
+end
+return string.find(t,"currency",1,true)~=nil or string.find(t,"leaderstats/coins",1,true)~=nil or string.find(t,"screenmatch/ticket",1,true)~=nil or string.find(t,"screenmatch_siege/ticket",1,true)~=nil
+end
+local function convNum(v,mode,factor)
+local nv=(mode=="mul") and (v*factor) or factor
 if nv~=nv or nv==math.huge or nv==-math.huge then return nil end
+if nv==math.floor(nv) then nv=math.floor(nv) end
 return nv
 end
-local function numApply(words,mode,val)
-local ch=0
-local function objHit(o,pth)
-return hasWord(o.Name,words) or hasWord(pth,words) or hasWord(o.ClassName,words)
+local function rewriteNumText(str,nv,suf,core)
+local a,b=str:find(core,1,true)
+if not a then return nil end
+local txt
+if suf and suf~="" then txt=inv.fmt(nv,suf)
+elseif nv==math.floor(nv) then txt=tostring(math.floor(nv))
+else txt=string.format("%.2f",nv) end
+return str:sub(1,a-1)..txt..str:sub(b+1)
 end
-local function attrsApply(o,pth)
+local function applyVal(o,pth,kind,mode,factor)
+if o:IsA("IntValue") or o:IsA("NumberValue") then
+if exactAny(o.Name,kind=="money" and MONEY_SET or SPIN_SET) or uiAllowed(pth,kind) then
+local nv=convNum(tonumber(o.Value) or 0,mode,factor)
+if nv and pcall(function()
+if o:IsA("IntValue") then o.Value=math.floor(nv) else o.Value=nv end
+end) then return 1 end
+end
+elseif o:IsA("StringValue") then
+if exactAny(o.Name,kind=="money" and MONEY_SET or SPIN_SET) or uiAllowed(pth,kind) then
+local str=tostring(o.Value or "")
+local v,core,suf=inv.parse(str)
+if v and core then
+local nv=convNum(v,mode,factor)
+if nv then
+local out=rewriteNumText(str,nv,suf,core)
+if out and pcall(function() o.Value=out end) then return 1 end
+end
+end
+end
+end
+return 0
+end
+local function applyAttrs(o,pth,kind,mode,factor)
+local ch=0
 local ok,a=pcall(o.GetAttributes,o)
-if not ok or type(a)~="table" then return end
+if not ok or type(a)~="table" then return 0 end
 for k,v in pairs(a) do
-if type(v)=="number" and (hasWord(tostring(k),words) or hasWord(pth,words)) then
-local nv=convNum(v,mode,val)
+if type(v)=="number" and (exactAny(k,kind=="money" and MONEY_SET or SPIN_SET) or (uiAllowed(pth,kind) and type(k)=="string" and hasWord(tostring(k),kind=="money" and MONEY_W or SPIN_W))) then
+local nv=convNum(v,mode,factor)
 if nv and pcall(function() o:SetAttribute(k,nv) end) then ch=ch+1 end
 end
 end
+return ch
 end
-attrsApply(player,"Player")
-for _,o in ipairs(player:GetDescendants()) do
+local function numApply(kind,mode,factor)
+local ch=0
+local function scan(root,limit)
+local n=0
+if root then
+ch=ch+applyAttrs(root,inv.path(root),kind,mode,factor)
+for _,o in ipairs(root:GetDescendants()) do
+n=n+1
+if n>limit then break end
 if not skipObj(o) then
 local pth=inv.path(o)
-if o:IsA("IntValue") or o:IsA("NumberValue") then
-if objHit(o,pth) then
-local nv=convNum(tonumber(o.Value) or 0,mode,val)
-if nv and pcall(function() o.Value=nv end) then ch=ch+1 end
-end
-elseif o:IsA("StringValue") then
-if objHit(o,pth) then
-local v=inv.numText(o.Value)
-if v then
-local nv=convNum(v,mode,val)
-if nv and pcall(function() o.Value=tostring(nv) end) then ch=ch+1 end
+ch=ch+applyVal(o,pth,kind,mode,factor)
+ch=ch+applyAttrs(o,pth,kind,mode,factor)
 end
 end
 end
-attrsApply(o,pth)
 end
-end
+scan(player,15000)
+scan(game:GetService("ReplicatedStorage"),6000)
 local pg=player:FindFirstChild("PlayerGui")
 if pg then
 for _,o in ipairs(pg:GetDescendants()) do
 if not skipObj(o) and (o:IsA("TextLabel") or o:IsA("TextButton")) then
 local str=tostring(o.Text or "")
-if string.find(str,"%d") and hasWord(inv.path(o),words) then
+if string.find(str,"%d") and uiAllowed(inv.path(o),kind) then
 local v,core,suf=inv.parse(str)
 if v and core then
-local a,b=str:find(core,1,true)
-if a then
-local nv=convNum(v,mode,val)
+local nv=convNum(v,mode,factor)
 if nv then
-local txt=(mode=="mul") and inv.fmt(nv,suf) or tostring(nv)
-if pcall(function() o.Text=str:sub(1,a-1)..txt..str:sub(b+1) end) then ch=ch+1 end
-end
+local out=rewriteNumText(str,nv,suf,core)
+if out and pcall(function() o.Text=out end) then ch=ch+1 end
 end
 end
 end
@@ -939,14 +981,149 @@ end
 end
 return ch
 end
-btn("💰 MULTIPLICAR DINHEIRO ×",0,224,175,26,function()
+local function deepScan(kind,factor)
+if type(getgc)~="function" then return 0 end
+local set=(kind=="money") and MONEY_SET or SPIN_SET
+local checked=setmetatable({},{__mode="k"})
+local changed=0
+local seen=0
+local stop=os.clock()+0.9
+local function visit(tb,depth)
+if type(tb)~="table" or checked[tb] or depth>2 then return end
+checked[tb]=true
+local k=nil
+local subs={}
+for _=1,120 do
+if seen>220000 or os.clock()>stop then break end
+local ok,kk,vv=pcall(next,tb,k)
+if not ok or kk==nil then break end
+k=kk
+seen=seen+1
+if type(kk)=="string" then
+local nk=norm(kk)
+if set[nk] then
+if type(vv)=="number" then
+local nv=convNum(vv,(kind=="money") and "mul" or "set",factor)
+if nv and nv~=vv and pcall(function() rawset(tb,kk,nv) end) then changed=changed+1 end
+elseif type(vv)=="string" then
+local v,core,suf=inv.parse(vv)
+if v then
+local nv=convNum(v,(kind=="money") and "mul" or "set",factor)
+if nv and pcall(function() rawset(tb,kk,rewriteNumText(vv,nv,suf,core) or vv) end) then changed=changed+1 end
+end
+end
+end
+elseif type(vv)=="table" and depth<2 then
+subs[#subs+1]=vv
+end
+end
+for i=1,#subs do
+if os.clock()>stop then break end
+visit(subs[i],depth+1)
+end
+end
+local okg=true
+local ok,objs=pcall(getgc,true)
+if ok and type(objs)=="table" then
+for _,o in ipairs(objs) do
+if os.clock()>stop then break end
+if type(o)=="table" then visit(o,0) end
+end
+else okg=false end
+if okg and os.clock()<=stop then
+local ok2,all=pcall(getgc)
+if ok2 and type(all)=="table" and type(debug)=="table" and debug.getupvalue then
+for _,f in ipairs(all) do
+if os.clock()>stop then break end
+if type(f)=="function" then
+for i=1,6 do
+local oku,nmv,vv=pcall(debug.getupvalue,f,i)
+if not oku then break end
+if nmv==nil then break end
+if type(vv)=="table" then visit(vv,0) end
+end
+end
+end
+end
+end
+return changed
+end
+btn("💰 DINHEIRO ×",0,164,175,24,function()
 local n=math.clamp(tonumber(qtyBox.Text) or 2,2,100000000)
-local ch=numApply(MONEY_W,"mul",n)
-statusLabel.Text=ch>0 and ("💰 multipliquei "..ch.." valor(es) de dinheiro ×"..n) or "💰 não achei valor de dinheiro — use 🧭 TUDO DO PLAYER e mande o TXT"
+local ch=numApply("money","mul",n)
+local dm=deepScan("money",n)
+statusLabel.Text=(ch+dm)>0 and ("💰 dinheiro ×"..n.." — "..ch.." campo(s) e "..dm.." na memória") or "💰 não achei campo de dinheiro (o saldo real fica no servidor)"
 end)
-btn("🎰 GIROS = 999",RX,224,175,26,function()
-local ch=numApply(SPIN_W,"set",999)
-statusLabel.Text=ch>0 and ("🎰 coloquei "..ch.." contador(es) de giro em 999") or "🎰 não achei contador de giro — use 🧭 TUDO DO PLAYER e mande o TXT"
+-- 📡 v1.31 RAÇA REMOTE: o contador RaceSpins mora no SERVIDOR — 999 na tela é só visual.
+-- Captura a chamada real do botão Rolar (RaceRE/RaceRF) e repete por fora da UI.
+local raceNet={re=nil,rf=nil,last=nil,hooked=false}
+local raceAuto=false
+local raceBtn
+local function raceRemotes()
+if raceNet.re and raceNet.re.Parent and raceNet.rf and raceNet.rf.Parent then return end
+local rs=game:GetService("ReplicatedStorage")
+local fw=rs:FindFirstChild("Framework")
+local gp=fw and fw:FindFirstChild("Gameplay")
+local sy=gp and gp:FindFirstChild("RaceSystem")
+if not sy then return end
+raceNet.re=sy:FindFirstChild("RaceRE") or raceNet.re
+raceNet.rf=sy:FindFirstChild("RaceRF") or raceNet.rf
+end
+local function raceNote(t)
+if statusLabel then statusLabel.Text=t end
+end
+local function raceHook()
+raceRemotes()
+if raceNet.hooked then return true end
+if type(hookmetamethod)~="function" then return false end
+local old
+local ok=pcall(function()
+old=hookmetamethod(game,"__namecall",function(self,...)
+if self==raceNet.re or self==raceNet.rf then
+local m=getnamecallmethod()
+if m=="FireServer" or m=="InvokeServer" then
+local args=table.pack(...)
+raceNet.last={rem=self,method=m,args=args,t=os.clock()}
+raceNote("📡 raça remote: "..m.." capturado ("..tostring(args.n).." arg) — ligue 📡 REROLL LIVRE")
+end
+end
+return old(self,...)
+end)
+end)
+if ok then raceNet.hooked=true end
+return raceNet.hooked
+end
+local function raceReplay()
+local r=raceNet.last
+if not r or not r.rem or not r.rem.Parent then return false end
+local a=r.args
+local ok=pcall(function()
+if r.method=="InvokeServer" then r.rem:InvokeServer(table.unpack(a,1,a.n))
+else r.rem:FireServer(table.unpack(a,1,a.n)) end
+end)
+return ok
+end
+task.spawn(function()
+local sent=0
+while gui.Parent do
+task.wait(0.5)
+raceRemotes()
+if raceAuto then
+raceHook()
+if raceNet.last then
+if raceReplay() then sent=sent+1 end
+raceNote("📡 reroll enviado "..sent.."× ("..raceNet.last.method..") — se a raça não mudar, o servidor recusou")
+else
+raceNote("📡 reroll livre ON — abra a raça e faça 1 Rolar normal pra eu capturar o remote")
+end
+end
+end
+end)
+btn("🎰 GIROS = 999",RX,164,175,24,function()
+local ch=numApply("spin","set",999)
+local dm=deepScan("spin",999)
+raceHook()
+statusLabel.Text="🎰 999 na tela ("..(ch+dm).." campo) é só visual — o contador real é do servidor. Ligue 📡 REROLL LIVRE"
 end)
 local DROP_W={"loot","drop","pedra","stone","ore","minerio","minério","ferro","iron","ouro","gold","coin","moeda","cristal","crystal","gema","gem","esmeralda","soul","alma","fragmento","shard","nucleo","núcleo","rocha","rock"}
 local dupAuto=false
@@ -989,15 +1166,37 @@ task.wait(0.45)
 if dupAuto and getRoot() then dupLoot(nil,10) end
 end
 end)
-dupBtn=btn("🪨 DUPE DROPS ×10: OFF",0,252,175,26,function()
+dupBtn=btn("🪨 DUPE DROPS ×10: OFF",0,190,175,24,function()
 dupAuto=not dupAuto
 dupBtn.Text=dupAuto and "🪨 DUPE DROPS ×10: ON" or "🪨 DUPE DROPS ×10: OFF"
 dupBtn.BackgroundColor3=dupAuto and ON or OFF
 statusLabel.Text=dupAuto and "🪨 dupe drops ON — cada pedra/drop no chão recebe 10 toques (masmorra)" or "🪨 dupe drops OFF"
 end)
-btn("🪨 DUPEAR AGORA",RX,252,175,26,function()
+btn("🪨 DUPEAR AGORA",RX,190,175,24,function()
 local n,made=dupLoot(nil,12)
 statusLabel.Text=n>0 and ("🪨 toquei "..n.." drop(s) ×12 agora") or "🪨 nenhum drop perto — fique perto das pedras no chão"
+end)
+local spinBtnUI
+spinBtnUI=btn("🎰 AUTO GIRAR RAÇA: OFF",0,216,370,24,function()
+SANTIX_SPINAUTO=not SANTIX_SPINAUTO
+spinBtnUI.Text=SANTIX_SPINAUTO and "🎰 AUTO GIRAR RAÇA: ON" or "🎰 AUTO GIRAR RAÇA: OFF"
+spinBtnUI.BackgroundColor3=SANTIX_SPINAUTO and ON or OFF
+statusLabel.Text=SANTIX_SPINAUTO and "🎰 auto girar raça ON — abre a tela de raça e ele clica em Rolar; use junto do 🎰 GIROS = 999" or "🎰 auto girar raça OFF"
+end)
+raceBtn=btn("📡 REROLL LIVRE: OFF",0,242,370,24,function()
+raceAuto=not raceAuto
+if raceAuto then raceHook() end
+raceBtn.Text=raceAuto and "📡 REROLL LIVRE: ON" or "📡 REROLL LIVRE: OFF"
+raceBtn.BackgroundColor3=raceAuto and ON or OFF
+if not raceAuto then
+raceNote("📡 reroll livre OFF")
+elseif not raceNet.hooked then
+raceNote("📡 hookmetamethod não disponível neste executor — não dá pra capturar o remote")
+elseif raceNet.last then
+raceNote("📡 reroll livre ON — repetindo "..raceNet.last.method.." a cada 0,5s")
+else
+raceNote("📡 reroll livre ON — abra a raça e faça 1 Rolar normal pra capturar o remote")
+end
 end)
 end)()
 
@@ -1049,7 +1248,7 @@ end
 SANTIX_PEDRAS.mulForge=SANTIX_MULFORGE
 end
 
--- 💥 v1.29 ZERAR + FARM (AO): liga o ZERAR VIDA junto do AUTO FARM — mata todos no raio de uma vez, funciona embaixo do chão
+-- 💥 v1.31 ZERAR + FARM (AO): liga o ZERAR VIDA junto do AUTO FARM — mata todos no raio de uma vez, no chão (o farm fica na superfície enquanto o ZERAR está ligado)
 ;(function()
 content=pages.FARM
 local b
@@ -1058,7 +1257,7 @@ local on=false
 if SANTIX_ZERO_TOGGLE then on=SANTIX_ZERO_TOGGLE() end
 b.Text=on and "💥 ZERAR + FARM (AO): ON" or "💥 ZERAR + FARM (AO): OFF"
 b.BackgroundColor3=on and ON or OFF
-statusLabel.Text=on and "💥 zerar + farm ON — mata TODOS no raio de uma vez (AO), embaixo do chão também" or "💥 zerar + farm OFF"
+statusLabel.Text=on and "💥 zerar + farm ON — mata TODOS no raio de uma vez (AO), no chão (sem -9 / sem afundar NPC)" or "💥 zerar + farm OFF"
 end)
 end)()
 content=pages.FARM
@@ -1432,6 +1631,81 @@ end
 return true
 end
 
+-- 🎰 v1.31 AUTO GIRAR RAÇA: com a ScreenRace aberta, toca no botão Rolar/Reroll; para se o contador mostrar 0
+;(function()
+local cache,cacheT=nil,0
+local function raceScreen()
+local pg=player:FindFirstChild("PlayerGui")
+if not pg then return nil end
+for _,o in ipairs(pg:GetDescendants()) do
+if o.Name=="ScreenRace" and o:IsA("GuiObject") and o.Visible and not o:IsDescendantOf(gui) then
+local ok,v=pcall(visible,o)
+if ok and v then return o end
+end
+end
+return nil
+end
+local function spinButton(scr)
+local now=os.clock()
+if cache and cache.Parent and cache.Visible and now-cacheT<1 then return cache end
+cacheT=now
+local best,bs=nil,-1
+for _,o in ipairs(scr:GetDescendants()) do
+if o:IsA("GuiButton") and o.AbsoluteSize.X>=16 and o.AbsoluteSize.Y>=12 then
+local ok,v=pcall(visible,o)
+if ok and v then
+local pth=string.lower(o:GetFullName())
+local txt=string.lower(tostring(o.Text or ""))
+local s=0
+if string.find(pth,"reroll/reroll",1,true) then s=s+4 end
+if string.find(pth,"reroll",1,true) and not string.find(pth,"multireroll",1,true) then s=s+2 end
+if string.find(txt,"rolar",1,true) or string.find(txt,"rerol",1,true) then s=s+2 end
+if string.find(pth,"addspins",1,true) or string.find(pth,"store",1,true) then s=s-10 end
+if string.find(pth,"multireroll",1,true) then s=s-2 end
+if s>bs then best,bs=o,s end
+end
+end
+end
+cache=(bs>0) and best or nil
+return cache
+end
+local function spinsLeft(b)
+for _,d in ipairs(b:GetDescendants()) do
+if d:IsA("TextLabel") or d:IsA("TextButton") then
+local t=tostring(d.Text or "")
+if string.find(t,":",1,true) or string.find(string.lower(d.Name),"spin",1,true) then
+local num=string.match(t,"(%d+)%s*$")
+if num then return tonumber(num) end
+end
+end
+end
+return nil
+end
+local count=0
+task.spawn(function()
+while gui.Parent do
+task.wait(0.14)
+if SANTIX_SPINAUTO then
+local scr=raceScreen()
+if scr then
+local b=spinButton(scr)
+if b then
+local left=spinsLeft(b)
+if left and left<=0 then
+statusLabel.Text="🎰 auto girar: contador em 0 — toque 🎰 GIROS = 999 de novo"
+else
+local c=b.AbsolutePosition+b.AbsoluteSize/2+GS:GetGuiInset()
+pressAt(c.X,c.Y,0.03,13)
+count=count+1
+statusLabel.Text="🎰 auto girar: "..count.." giro(s)"
+end
+end
+end
+end
+end
+end)
+end)()
+
 local ultBtn,lastUltScan=nil,-99
 findUltBtn=function()
 if ultBtn and ultBtn.Parent then return ultBtn end
@@ -1665,23 +1939,47 @@ a=a.Parent
 end
 return false
 end
--- 🌀 v1.29 PORTAIS: nunca volta num portal já usado e só passa portal quando não tem NPC vivo em lugar nenhum
+-- 🌀 v1.31 PORTAIS: nunca volta num portal já usado e só passa portal quando não tem NPC vivo em lugar nenhum
 SANTIX_PORTALS=SANTIX_PORTALS or {}
 SANTIX_PORTALS.used=SANTIX_PORTALS.used or {}
 SANTIX_PORTALS.usedOk=function(p,now)
 for i=#SANTIX_PORTALS.used,1,-1 do
 local u=SANTIX_PORTALS.used[i]
-if now-u.t>60 then
-table.remove(SANTIX_PORTALS.used,i)
-elseif u.part==p then
-return false
-elseif now-u.t<8 then
+if u.part==p then return false end
+if u.model and p:IsDescendantOf(u.model) then return false end
 local dx=p.Position.X-u.x
 local dz=p.Position.Z-u.z
-if dx*dx+dz*dz<900 then return false end
-end
+if dx*dx+dz*dz<100 then return false end
 end
 return true
+end
+SANTIX_PORTALS.mark=function(part)
+if not part or not part.Position then return end
+for i=1,#SANTIX_PORTALS.used do
+if SANTIX_PORTALS.used[i].part==part then return end
+end
+local model=part:FindFirstAncestorOfClass("Model")
+SANTIX_PORTALS.used[#SANTIX_PORTALS.used+1]={part=part,model=model,x=part.Position.X,z=part.Position.Z,t=os.clock()}
+end
+SANTIX_PORTALS.markAround=function(pos,rad)
+if not pos then return end
+local r2=rad*rad
+local y2=rad*1.5
+for _,o in ipairs(workspace:GetDescendants()) do
+if o:IsA("BasePart") then
+local dx=o.Position.X-pos.X
+local dz=o.Position.Z-pos.Z
+if dx*dx+dz*dz<=r2 and math.abs(o.Position.Y-pos.Y)<=y2 then
+local hit=nameMatch(o.Name) or ancMatch(o)
+if not hit then
+for _,d in ipairs(o:GetChildren()) do
+if d:IsA("ProximityPrompt") then hit=true break end
+end
+end
+if hit then SANTIX_PORTALS.mark(o) end
+end
+end
+end
 end
 SANTIX_PORTALS.anyNpc=function()
 for _,fn in ipairs(NPC_FOLDERS) do
@@ -1791,7 +2089,7 @@ r.CFrame=c.part.CFrame+Vector3.new(0,3,0)
 r.AssemblyLinearVelocity=Vector3.zero
 task.wait(0.3)
 failedPortals[c.part]=true
-SANTIX_PORTALS.used[#SANTIX_PORTALS.used+1]={part=c.part,x=c.part.Position.X,z=c.part.Position.Z,t=os.clock()}
+SANTIX_PORTALS.mark(c.part)
 if c.prompt then firePrompt(c.prompt) end
 if firetouchinterest then
 pcall(function()
@@ -2256,12 +2554,12 @@ end
 RS.Heartbeat:Connect(godStep)
 RS.Stepped:Connect(godStep)
 
--- 💥 ZERAR VIDA v1.29: 5 camadas fortes (10 NPCs, toque ×12 / 0.05s, ataque real 0.05s, burst 3) + roleta por alvo (👹 morreu / 😓 falhou) — funciona junto do AUTO FARM embaixo do chão (não usa faceTarget com farm ligado)
+-- 💥 ZERAR VIDA v1.31: 4 camadas fortes (até 10 NPCs, toque ×12 / 0.05s, ataque real 0.05s, burst 3) + roleta por alvo (👹 morreu / 😓 falhou) — funciona junto do AUTO FARM no chão (sem -9, sem afundar NPC)
 --  1) zera a vida local (jogos que confiam no cliente)
 --  2) DANO POR TOQUE: firetouchinterest do Handle em TODAS as partes dos NPCs no raio
 --  3) ATAQUE REAL do jogo (mesmo caminho do kill aura: SX.attackOnce/burst + Tool:Activate)
 --  4) HANDLE TELEPORT: leva a arma 1 frame pra dentro do NPC e dispara o toque
---  5) NPC que você controla: quebra as juntas e manda pro fundo (a queda mata no servidor)
+--  5) (v1.31) SEM afundar: nada de mandar NPC pro gY-999 nem quebrar juntas; o dano é todo no chão
 --  roleta: gira 👹/😓 com o nome do alvo; cravou quando o NPC some (👹) ou revive/fica (😓)
 ;(function()
 local ZERO_WIN=3.8
@@ -2547,34 +2845,7 @@ if it.e.h.Parent and it.e.h.Health<=0 then pick=it.e break end
 end
 if pick then handleTouch(pick,handle) end
 end
--- camada 5: NPC que eu controlo -> quebra juntas + manda pro fundo (0.45s)
-if now-sinkT>=0.35 then
-sinkT=now
-local gY=groundRef(root)
-local n=0
-for _,it in ipairs(near) do
-n=n+1
-if n>10 then break end
-local e=it.e
-local r=e.r
-local h=e.h
-if owned(r) then
-pcall(function()
-for _,p in ipairs(e.m:GetDescendants()) do
-if p:IsA("BasePart") then p:BreakJoints() end
-end
-end)
-if h.Health<=0 and r.Position.Y>gY-800 then
-pcall(function()
-local piv=e.m:GetPivot()
-if not sunkSet[e.m] then sunkSet[e.m]=piv.Position.Y-40 end
-e.m:PivotTo(CFrame.new(piv.Position.X,gY-999,piv.Position.Z)*(piv-piv.Position))
-r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
-end)
-end
-end
-end
-end
+-- v1.31: camada 5 (NPC controlado -> quebra juntas + PivotTo gY-999) REMOVIDA a pedido do dj: zerar vida é no chão, sem afundar NPC
 -- roleta: resolve cada alvo (sumiu/afundou = 👹 | reviveu/moveu = 😓)
 for i=#list,1,-1 do
 local w=list[i]
@@ -2944,7 +3215,7 @@ D.say("🎟️ "..sent.."/"..#list.." enviado(s) — confira no jogo")
 end)
 end)
 stLbl=new("TextLabel",{Position=UDim2.fromOffset(0,198),Size=UDim2.fromOffset(370,42),BackgroundTransparency=1,Text="abra a pedra no inventário → toque COPIAR (ou 📋 PEGAR) → 👾 DUPLICAR CÓDIGO. O jogo cola o código no campo e confirma N vezes.",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(170,255,220),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
-new("TextLabel",{Position=UDim2.fromOffset(0,242),Size=UDim2.fromOffset(370,38),BackgroundTransparency=1,Text="v1.29: FORJA de volta ao AUTO FORJA original (clique no ⚔️ no timing da zona laranja). O toque duplo no botão Forja não duplicou: o dupe agora é 🪨 DUPE DROPS ×10 na aba PEDRAS (toca cada pedra no chão da masmorra 10x). 💰 dinheiro e 🎰 giro 999 também na aba PEDRAS. COPIAR/colar só vale se a tela tiver caixa de texto.",Font=Enum.Font.GothamBold,TextSize=10,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+new("TextLabel",{Position=UDim2.fromOffset(0,242),Size=UDim2.fromOffset(370,38),BackgroundTransparency=1,Text="v1.31: PORTAIS não voltam mais em portal já usado (lista permanente + marca os portais perto de onde você chega) • ZERAR VIDA sem -9 e sem afundar NPC (mata no chão, farm fica na superfície com o ZERAR ligado) • 🎰 GIROS = 999 é só visual: o RaceSpins é do servidor; 📡 REROLL LIVRE captura o RaceRE/RaceRF real e repete a chamada por fora da UI (se o servidor recusar, não passa).",Font=Enum.Font.GothamBold,TextSize=10,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
 end)()
 -- 🚂🥚 v1.25 ABA AUTO: baús e ovos com as pastas reais (TreasureChests / DragonEggs / EnemyNpc), prompt segurado e ataque
 ;(function()
@@ -3432,6 +3703,13 @@ print("[SANTIX] portal "..n.." tipo"..l[n].tier.." "..math.floor(l[n].dist).."st
 end
 statusLabel.Text=#l>0 and ("🔎 "..#l.." achado(s): "..l[1].part.Name) or "🔎 nenhum portal achado"
 end)
+btn("🧹 LIMPAR PORTAIS USADOS",0,40,175,32,function()
+SANTIX_PORTALS.used={}
+failedPortals={}
+portalState=nil
+portalTried=false
+statusLabel.Text="🧹 lista de portais usados limpa — pode passar de novo pelos portais"
+end)
 
 -- 🔨 AUTO FORJA (toca quando o marcador passa pelo meio da zona laranja)
 local autoForge=false
@@ -3896,6 +4174,7 @@ portalState=nil
 failedPortals={}
 local rr=getRoot()
 if rr then
+pcall(SANTIX_PORTALS.markAround,rr.Position,50)
 holdPos=rr.CFrame
 rr.AssemblyLinearVelocity=Vector3.zero
 end
@@ -3982,6 +4261,7 @@ local flat=Vector3.new(look.X,0,look.Z)
 if flat.Magnitude>0.01 then flat=flat.Unit else flat=Vector3.zero end
 local dist=tonumber(fdBox.Text) or FARM_DISTANCE
 local height=tonumber(fhBox.Text) or FARM_HEIGHT
+if AURA.zero and height<0 then height=4 end
 local by=groundY or np.Y
 local fy=workspace.FallenPartsDestroyHeight
 if type(fy)~="number" or fy~=fy or fy<-1e5 then fy=-1000 end
@@ -4037,6 +4317,7 @@ local ch=player.Character
 local hum=ch and ch:FindFirstChildOfClass("Humanoid")
 if not hum then return end
 local h=tonumber(fhBox.Text) or FARM_HEIGHT
+if AURA.zero and h<0 then h=4 end
 if farm and h<0 then
 local up=math.abs(h)+4
 if hum.CameraOffset.Y~=up then hum.CameraOffset=Vector3.new(0,up,0) end
@@ -4557,7 +4838,7 @@ end
 init()
 end
 
-print("[SANTIX] v1.29 carregado")
+print("[SANTIX] v1.31 carregado")
 -- FIM
 
 end)
