@@ -1,4 +1,4 @@
--- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20 (renomeada v1.22): abas PEDRAS (multiplicar inventário) + FPS BOOST + kill aura modo MATAR
+-- 🔧 EQP CAØS SANTIX v7.15 (-9 de volta + para de bater/habilidade sem NPC + fica parado + sem espiral de busca) | v7.16: corrige limite de 200 locals | v7.17: anda pra frente procurando NPC antes do portal | v7.20 (renomeada v1.22): abas PEDRAS (multiplicar inventário) + FPS BOOST + kill aura modo MATAR | v1.23: aba PEDRAS com SCAN profundo (Player/Backpack/PlayerGui/RS/atributos/Values/UI) + kill aura modo ANIQUEILAR (morte instantânea em todos)
 local function dbg(msg,color,secs)
 pcall(function()
 local old=game:GetService("CoreGui"):FindFirstChild("SANTIXDBG")
@@ -115,7 +115,7 @@ round(wallpaper,16)
 -- barra do titulo (arrastar aqui)
 local title=new("Frame",{Size=UDim2.new(1,0,0,40),BackgroundTransparency=1,Active=true},panel)
 new("TextLabel",{Position=UDim2.fromOffset(16,0),Size=UDim2.new(1,-110,1,0),BackgroundTransparency=1,RichText=true,
-Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v1.22</font>',
+Text="👑  "..TITLE_TEXT..'  <font size="11" color="rgb(175,150,225)">v1.23</font>',
 Font=Enum.Font.GothamBold,TextSize=17,TextColor3=Color3.fromRGB(240,228,255),TextXAlignment=Enum.TextXAlignment.Left},title)
 local minBtn=new("TextButton",{Position=UDim2.new(1,-76,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextSize=18,TextColor3=Color3.new(1,1,1)},title)
 local closeBtn=new("TextButton",{Position=UDim2.new(1,-40,0,6),Size=UDim2.fromOffset(32,28),BackgroundTransparency=1,Text="✕",Font=Enum.Font.GothamBold,TextSize=16,TextColor3=Color3.new(1,1,1)},title)
@@ -347,101 +347,349 @@ end)
 fpsInfo=label("",0,158,370,20,Color3.fromRGB(150,255,200),12)
 end
 
--- 🪨 v7.20 ABA PEDRAS: mostra e multiplica os valores/itens do SEU inventário (não mexe no cenário)
+-- 🪨 v1.23 ABA PEDRAS: scanner profundo do SEU inventário (Player, Backpack, PlayerGui, ReplicatedStorage, atributos, Values, Tools e números da UI)
 do
 content=pages.PEDRAS
+local inv={cands={},tools={},lines={},win=nil}
 local nameBox=box("🔍 nome do item (contém)","pedra",0,0,240,30)
 local qtyBox=box("×","2",250,0,120,30)
-local scanLbl=label("👆 LISTAR mostra o que o cliente tem; depois multiplica valores ou clona itens",0,158,370,40,Color3.fromRGB(190,175,230),11)
-local WORDS={"pedra","stone","rocha","rock","miner","ore","ferro","iron","carvao","coal","cristal","crystal","gema","gem","lingote","barra","fragmento","shard","alma","soul"}
-local function low(s) return string.lower(tostring(s or "")) end
-local function hit(name)
-local q=low(nameBox.Text)
-if q~="" then return string.find(low(name),q,1,true)~=nil end
-local nm=low(name)
-for _,w in ipairs(WORDS) do
-if string.find(nm,w,1,true) then return true end
+local scanLbl=new("TextLabel",{Position=UDim2.fromOffset(0,158),Size=UDim2.fromOffset(370,54),BackgroundTransparency=1,Text="👆 SCANEAR varre Player, Backpack, PlayerGui, ReplicatedStorage, atributos, Values e números da UI",Font=Enum.Font.GothamBold,TextSize=11,TextColor3=Color3.fromRGB(190,175,230),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+new("TextLabel",{Position=UDim2.fromOffset(0,220),Size=UDim2.fromOffset(370,44),BackgroundTransparency=1,Text="obs: mudança fica no seu cliente; se o jogo guarda o número no servidor, pode voltar. Não achou? use 🧭 TUDO DO PLAYER e 💾 SALVAR TXT.",Font=Enum.Font.GothamBold,TextSize=10,TextColor3=Color3.fromRGB(255,200,120),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=true},content)
+
+inv.WORDS={"pedra","stone","rocha","rock","miner","minério","minerio","ore","ferro","iron","carvao","carvão","coal","cristal","crystal","gema","gem","lingote","barra","fragmento","shard","alma","soul","ouro","gold","prata","silver","diamante","diamond","rubi","ruby","esmeralda","ametista"}
+inv.CONT={"invent","mochila","backpack","bag","item","recurso","resource","material","estoque","storage","colecao","coleção","lista"}
+inv.QTY={"quant","qtd","qty","amount","count","total","valor","value","num","number","stack"}
+inv.low=function(s) return string.lower(tostring(s or "")) end
+inv.q=function() return inv.low(nameBox.Text) end
+inv.kw=function(s)
+local t=inv.low(s)
+if t=="" then return false end
+local q=inv.q()
+if q~="" then return string.find(t,q,1,true)~=nil end
+for _,w in ipairs(inv.WORDS) do if string.find(t,w,1,true) then return true end end
+return false
+end
+inv.kwPath=function(pth)
+local q=inv.q()
+if q~="" then return string.find(inv.low(pth),q,1,true)~=nil end
+for seg in string.gmatch(pth,"[^/]+") do
+local s=inv.low(seg)
+if s~="backpack" and s~="playergui" and s~="workspace" and s~="replicatedstorage" and s~="player" then
+for _,w in ipairs(inv.WORDS) do if string.find(s,w,1,true) then return true end end
+for _,w in ipairs(inv.CONT) do if string.find(s,w,1,true) then return true end end
+end
 end
 return false
 end
-local function scanVals()
-local out={}
-pcall(function()
-for k,v in pairs(player:GetAttributes()) do
-if type(v)=="number" and hit(k) then table.insert(out,{attr=k,val=v}) end
+inv.qtyLeaf=function(name)
+local s=inv.low(name)
+for _,w in ipairs(inv.QTY) do if string.find(s,w,1,true) then return true end end
+return false
 end
-end)
-for _,o in ipairs(player:GetDescendants()) do
+inv.path=function(o)
+local p,n={},0
+local c=o
+while c and c~=game and n<8 do table.insert(p,1,tostring(c.Name)) c=c.Parent n=n+1 end
+return table.concat(p,"/")
+end
+inv.numText=function(s)
+local t=tostring(s or "")
+t=string.gsub(t,"%s","")
+local n=tonumber(t)
+if not n then n=tonumber(string.gsub(t,"%,","")) end
+if not n then
+local core=string.match(t,"%d+[%.,]?%d*")
+if core then n=tonumber(string.gsub(core,"%,",".")) end
+end
+return n
+end
+inv.add=function(kind,ref,val,path,extra)
+if #inv.cands>=400 then return end
+table.insert(inv.cands,{k=kind,r=ref,v=val,p=path,x=extra or {}})
+end
+inv.scanAttrs=function(o,pth)
+local ok,attrs=pcall(o.GetAttributes,o)
+if not ok or not attrs then return end
+local has=false
+for _ in pairs(attrs) do has=true break end
+if not has then return end
+if not pth then pth=inv.path(o) end
+for k,v in pairs(attrs) do
+if type(v)=="number" then
+if inv.kw(k) or inv.kwPath(pth) then
+inv.add("attr",o,v,pth.."."..tostring(k),{key=k,val=v})
+end
+end
+end
+end
+inv.scanTree=function(root,pthRoot,limit)
+local n=0
+inv.scanAttrs(root,pthRoot)
+for _,o in ipairs(root:GetDescendants()) do
+n=n+1
+if n>limit then break end
+if not (o.IsDescendantOf and (o:IsDescendantOf(gui) or (inv.win and o:IsDescendantOf(inv.win)))) then
 if o:IsA("IntValue") or o:IsA("NumberValue") or o:IsA("StringValue") then
-if hit(o.Name) then table.insert(out,{obj=o}) end
+local pth=inv.path(o)
+if inv.kw(o.Name) or inv.kwPath(pth) or (inv.qtyLeaf(o.Name) and inv.kwPath(pth)) then
+local num=inv.numText(o.Value)
+if num then inv.add("val",o,num,pth,{}) end
 end
 end
-return out
+inv.scanAttrs(o,nil)
 end
-local function scanTools()
-local out={}
+end
+end
+inv.kcache=setmetatable({},{__mode="k"})
+inv.nodeKw=function(o)
+local c=inv.kcache[o]
+if c~=nil then return c end
+local v=inv.kw(o.Name)
+if not v then
+for _,d in ipairs(o:GetDescendants()) do
+if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("ImageLabel") then
+if inv.kw(d.Name) or inv.kw(d.Text) or inv.kw(d.Image) then v=true break end
+end
+end
+end
+inv.kcache[o]=v
+return v
+end
+inv.scanGui=function()
+local pg=player:FindFirstChild("PlayerGui")
+if not pg then return end
+local done={}
+for _,o in ipairs(pg:GetDescendants()) do
+if o:IsA("TextLabel") and not o:IsDescendantOf(gui) and not (inv.win and o:IsDescendantOf(inv.win)) then
+local txt=o.Text
+if type(txt)=="string" and string.find(txt,"%d") then
+local num=inv.numText(txt)
+if num then
+local anc=o
+local hit=false
+for _=1,4 do
+anc=anc.Parent
+if not anc or anc==pg or anc==player then break end
+if inv.nodeKw(anc) then hit=true break end
+end
+if hit and not done[o] then
+done[o]=true
+inv.add("lbl",o,num,inv.path(o),{txt=txt})
+end
+end
+end
+end
+end
+end
+inv.scanTools=function()
+inv.tools={}
+local ch=player.Character
+local roots={}
+local bp=player:FindFirstChildOfClass("Backpack")
+if bp then table.insert(roots,bp) end
+if ch then table.insert(roots,ch) end
+for _,rt in ipairs(roots) do
+for _,o in ipairs(rt:GetDescendants()) do
+if o:IsA("Tool") and (inv.kw(o.Name) or inv.kwPath(inv.path(o))) then table.insert(inv.tools,o) end
+end
+end
+end
+inv.buildLines=function()
+local l={}
+table.insert(l,"SCAN do inventário — "..#inv.cands.." alvo(s)")
+table.insert(l,"filtro: "..(inv.q()~="" and inv.q() or "(palavras de pedra/recurso)"))
+table.insert(l," ")
+for i,c in ipairs(inv.cands) do
+table.insert(l,string.format("%03d [%s] %s = %s",i,c.k,c.p,tostring(c.v)))
+end
+if #inv.tools>0 then
+table.insert(l," ")
+table.insert(l,"TOOLS/ITENS ("..#inv.tools.."):")
+for i,t in ipairs(inv.tools) do table.insert(l,"  ["..i.."] "..inv.path(t)) end
+end
+inv.lines=l
+end
+inv.show=function()
+if inv.win then pcall(function() inv.win:Destroy() end) inv.win=nil end
+local g=Instance.new("ScreenGui")
+g.Name="SANTIXSCAN"; g.DisplayOrder=997; g.ResetOnSpawn=false
+local f=Instance.new("Frame")
+f.Size=UDim2.new(0.92,0,0.82,0); f.Position=UDim2.new(0.04,0,0.09,0)
+f.BackgroundColor3=Color3.fromRGB(12,7,28); f.BackgroundTransparency=0.05; f.BorderSizePixel=0; f.Parent=g
+local cr=Instance.new("UICorner"); cr.CornerRadius=UDim.new(0,12); cr.Parent=f
+local st=Instance.new("UIStroke"); st.Color=ACC; st.Thickness=1.4; st.Transparency=0.4; st.Parent=f
+local hd=Instance.new("TextLabel")
+hd.BackgroundTransparency=1; hd.Position=UDim2.fromOffset(14,8); hd.Size=UDim2.new(1,-110,0,28)
+hd.Font=Enum.Font.GothamBold; hd.TextSize=14; hd.TextColor3=Color3.fromRGB(240,228,255); hd.TextXAlignment=Enum.TextXAlignment.Left
+hd.Text="🪨 SCAN — "..#inv.cands.." alvo(s) • "..#inv.tools.." item(ns)"; hd.Parent=f
+local cl=Instance.new("TextButton")
+cl.Size=UDim2.fromOffset(78,28); cl.Position=UDim2.new(1,-90,0,8); cl.BackgroundColor3=Color3.fromRGB(120,30,60)
+cl.Text="FECHAR"; cl.Font=Enum.Font.GothamBold; cl.TextSize=13; cl.TextColor3=Color3.new(1,1,1); cl.Parent=f
+local ccr=Instance.new("UICorner"); ccr.CornerRadius=UDim.new(0,8); ccr.Parent=cl
+cl.MouseButton1Click:Connect(function() pcall(function() g:Destroy() end) inv.win=nil end)
+local sf=Instance.new("ScrollingFrame")
+sf.Position=UDim2.new(0,10,0,42); sf.Size=UDim2.new(1,-20,1,-52)
+sf.BackgroundColor3=Color3.fromRGB(6,3,16); sf.BackgroundTransparency=0.25; sf.BorderSizePixel=0
+sf.ScrollBarThickness=8; sf.CanvasSize=UDim2.new(0,0,0,2400); sf.Parent=f
+local tl=Instance.new("TextLabel")
+tl.BackgroundTransparency=1; tl.Position=UDim2.fromOffset(0,0); tl.Size=UDim2.new(1,-16,0,20)
+tl.AutomaticSize=Enum.AutomaticSize.Y
+tl.Font=Enum.Font.Code; tl.TextSize=13; tl.TextColor3=Color3.fromRGB(225,220,255)
+tl.TextXAlignment=Enum.TextXAlignment.Left; tl.TextYAlignment=Enum.TextYAlignment.Top; tl.TextWrapped=true
+tl.Text=table.concat(inv.lines,"\n"); tl.Parent=sf
+task.defer(function()
+if tl.Parent then sf.CanvasSize=UDim2.new(0,0,0,math.max(tl.AbsoluteSize.Y+40,240)) end
+end)
+g.Parent=player:WaitForChild("PlayerGui")
+inv.win=g
+end
+inv.run=function(showWin)
+inv.cands={}; inv.tools={}; inv.lines={}; inv.kcache=setmetatable({},{__mode="k"})
+inv.scanTree(player,"Player",12000)
+inv.scanTree(game:GetService("ReplicatedStorage"),"ReplicatedStorage",6000)
+inv.scanGui()
+inv.scanTools()
+local by={val=0,attr=0,lbl=0}
+for _,c in ipairs(inv.cands) do by[c.k]=(by[c.k] or 0)+1 end
+local s=#inv.cands.." alvo(s): "..by.val.." valor, "..by.attr.." atributo, "..by.lbl.." UI • "..#inv.tools.." item(ns)"
+scanLbl.Text=#inv.cands>0 and ("✅ achei "..s.."\n📋 VER ACHADOS mostra a lista; 📈 MULTIPLICAR aplica") or ("❌ nada com esse filtro ("..s.."). Limpe a caixa 🔍 ou use 🧭 TUDO DO PLAYER")
+inv.buildLines()
+if showWin then inv.show() end
+end
+inv.dumpAll=function()
+local lines={}
+local cnt=0
+local function add(s)
+cnt=cnt+1
+if #lines<700 then table.insert(lines,s) end
+end
+add("== TUDO que o cliente ve (sem filtro) ==")
+local function attrsOf(o,pth)
+local ok,a=pcall(o.GetAttributes,o)
+if ok and a and next(a) then
+for k,v in pairs(a) do
+if type(v)=="number" or type(v)=="string" then add("[A] "..pth.."."..tostring(k).." = "..tostring(v)) end
+end
+end
+end
+attrsOf(player,"Player")
+for _,o in ipairs(player:GetDescendants()) do
+if not (o.IsDescendantOf and (o:IsDescendantOf(gui) or (inv.win and o:IsDescendantOf(inv.win)))) then
+if o:IsA("IntValue") or o:IsA("NumberValue") or o:IsA("StringValue") then
+add("[V] "..inv.path(o).." = "..tostring(o.Value))
+end
+attrsOf(o,inv.path(o))
+end
+end
 local bp=player:FindFirstChildOfClass("Backpack")
 if bp then
-for _,o in ipairs(bp:GetChildren()) do
-if o:IsA("Tool") and hit(o.Name) then table.insert(out,o) end
+for _,o in ipairs(bp:GetChildren()) do if o:IsA("Tool") then add("[T] "..inv.path(o)) end end
+end
+local ch=player.Character
+if ch then
+for _,o in ipairs(ch:GetChildren()) do if o:IsA("Tool") then add("[T] "..inv.path(o)) end end
+end
+local pg=player:FindFirstChild("PlayerGui")
+if pg then
+for _,o in ipairs(pg:GetDescendants()) do
+if (o:IsA("TextLabel") or o:IsA("TextButton")) and not o:IsDescendantOf(gui) and not (inv.win and o:IsDescendantOf(inv.win)) then
+local s=tostring(o.Text or "")
+if string.find(s,"%d") then add("[UI] "..inv.path(o).." = "..s) end
 end
 end
-return out
 end
-local function show()
-local vals,tools=scanVals(),scanTools()
-local p={}
-for i=1,math.min(#vals,3) do
-local v=vals[i]
-if v.obj then table.insert(p,v.obj.Name.."="..tostring(v.obj.Value))
-else table.insert(p,v.attr.."="..tostring(v.val)) end
+inv.lines={}
+table.insert(inv.lines,"TUDO DO CLIENTE — "..cnt.." linha(s) (mostrando ate 700)")
+for _,s2 in ipairs(lines) do table.insert(inv.lines,s2) end
 end
-for i=1,math.min(#tools,3) do table.insert(p,"🧱"..tools[i].Name) end
-scanLbl.Text=#p>0 and ("achei: "..table.concat(p," • ")) or "nada com esse nome — digite o nome do item na caixa 🔍"
-return vals,tools
+inv.save=function()
+local data=table.concat(inv.lines,"\n")
+local ok=false
+pcall(function()
+if writefile then writefile("SANTIX_scan_pedras.txt",data) ok=true end
+end)
+if ok then statusLabel.Text="💾 salvo em SANTIX_scan_pedras.txt (pasta do executor)"
+else statusLabel.Text="❌ executor sem writefile — copie do 📋 VER ACHADOS" end
 end
-btn("🔎 LISTAR INVENTÁRIO",0,40,175,32,function()
-local vals,tools=show()
-statusLabel.Text="🪨 valores: "..#vals.." • itens: "..#tools
+inv.apply=function()
+local n=math.clamp(tonumber(qtyBox.Text) or 2,2,100000000)
+if #inv.cands==0 then inv.run(false) end
+local ch,skip=0,0
+for _,c in ipairs(inv.cands) do
+local ok=false
+if c.k=="val" then
+ok=pcall(function()
+local o=c.r
+if o:IsA("IntValue") then o.Value=math.floor(tonumber(o.Value)*n)
+elseif o:IsA("NumberValue") then o.Value=tonumber(o.Value)*n
+elseif o:IsA("StringValue") then
+local num=inv.numText(o.Value)
+if not num then error("nao num") end
+o.Value=tostring(math.floor(num*n))
+end
+end)
+elseif c.k=="attr" then
+ok=pcall(function()
+local nv=c.x.val*n
+if nv==math.floor(nv) then nv=math.floor(nv) end
+c.r:SetAttribute(c.x.key,nv)
+end)
+elseif c.k=="lbl" then
+ok=pcall(function()
+local str=tostring(c.r.Text)
+local core=string.match(str,"%d+[%.,]?%d*")
+if not core then error("sem num") end
+local a,b=str:find(core,1,true)
+if not a then error("sem pos") end
+local ns=tostring(math.floor(c.v*n))
+c.r.Text=str:sub(1,a-1)..ns..str:sub(b+1)
+end)
+end
+if ok then ch=ch+1 else skip=skip+1 end
+end
+return ch,skip,n
+end
+
+btn("🔍 SCANEAR INVENTÁRIO",0,40,175,32,function()
+inv.run(false)
+statusLabel.Text="🪨 "..#inv.cands.." alvo(s) • "..#inv.tools.." item(ns)"
 end)
 btn("📈 MULTIPLICAR ×",RX,40,175,32,function()
-local n=math.clamp(tonumber(qtyBox.Text) or 2,2,1000000)
-local vals=show()
-local ch=0
-for _,v in ipairs(vals) do
-if v.obj then
-pcall(function()
-local o=v.obj
-if o:IsA("StringValue") then
-local num=tonumber(o.Value)
-if num then o.Value=tostring(math.floor(num*n)) ch=ch+1 end
-else
-o.Value=math.floor(o.Value*n) ch=ch+1
-end
+local ch,skip,n=inv.apply()
+inv.run(false)
+statusLabel.Text="📈 multipliquei "..ch.." alvo(s) do inventário por "..n..(skip>0 and (" ("..skip.." falharam)") or "")
 end)
-elseif v.attr then
-pcall(function() player:SetAttribute(v.attr,v.val*n) ch=ch+1 end)
-end
-end
-statusLabel.Text="📈 multipliquei "..ch.." valor(es) do inventário por "..n
+btn("📋 VER ACHADOS",0,80,175,32,function()
+if #inv.cands==0 and #inv.tools==0 then inv.run(false) end
+inv.buildLines()
+inv.show()
 end)
-btn("🧱 CLONAR ITENS",0,80,175,32,function()
+btn("🧱 CLONAR ITENS",RX,80,175,32,function()
 local n=math.clamp(tonumber(qtyBox.Text) or 2,2,200)
-local tools=scanTools()
-local bp=player:FindFirstChildOfClass("Backpack")
+if #inv.tools==0 then inv.scanTools() end
 local made=0
+local bp=player:FindFirstChildOfClass("Backpack")
 if bp then
-for _,t in ipairs(tools) do
+for _,t in ipairs(inv.tools) do
+if t.Parent then
 for _=2,n do
 local ok,c=pcall(function() return t:Clone() end)
 if ok and c then c.Parent=bp made=made+1 end
 end
 end
 end
-show()
+end
 statusLabel.Text="🧱 copiei "..made.." item(ns) no Backpack"
 end)
-label("obs: fica só no seu cliente — se o servidor guarda o número, pode voltar",RX,80,175,32,Color3.fromRGB(255,200,120),10)
+btn("🧭 TUDO DO PLAYER",0,120,175,32,function()
+inv.dumpAll()
+inv.show()
+statusLabel.Text="🧭 lista completa aberta — veja/💾 salve"
+end)
+btn("💾 SALVAR TXT",RX,120,175,32,function()
+if #inv.lines==0 then inv.dumpAll() end
+inv.save()
+end)
 end
 
 content=pages.FARM
@@ -994,7 +1242,7 @@ local prevMaster,prevSlots=false,{}
 local lastModel,idle,surfaced=nil,0,false
 local groundY=nil
 local lastGoodY=nil -- v7.13: última altura segura do farm
-local AURA={kill=false,pull=false,zero=false,god=false,hover=false,mode=3,anchor=nil} -- v7.20: mode 3 = MATAR (default); v7.15: declarada AQUI (fora do bloco da aba AURA) pra o farm enxergar
+local AURA={kill=false,pull=false,zero=false,god=false,hover=false,mode=4,anchor=nil} -- v1.23: mode 4 = ANIQUEILAR (default, mata todos na hora); mode 3 = MATAR; v7.15: declarada AQUI (fora do bloco da aba AURA) pra o farm enxergar
 local gCand,gCandN,gTgt=nil,0,nil -- chão "firme": ignora saltos rápidos causados por efeitos
 local holdPos=nil
 local groundTarget,lastGT=nil,0
@@ -1226,7 +1474,7 @@ end
 do
 -- 💀 ABA AURA: KILL AURA (derruba/mata NPCs perto) + PUXAR NPCs pra cima de você
 local ONLY_OWNED=false -- v7.13: desligado de novo (como na v7.8, que matava o boss). v7.10 era: LIGADO por padrão. NPC que você não controla só some do SEU lado, continua vivo no servidor e te bate invisível. Botão 🎯 na aba AURA liga/desliga.
-local AURA_MODES={"DERRUBAR","VOID","MATAR"}
+local AURA_MODES={"DERRUBAR","VOID","MATAR","ANIQUEILAR"}
 local npcCache,npcCacheT={},0
 local function listNPCs()
 if os.clock()-npcCacheT<0.15 then return npcCache end
@@ -1271,7 +1519,8 @@ pcall(function() player.MaximumSimulationRadius=math.huge end)
 end
 
 content=pages.AURA
-local killBtn,pullBtn,aModeBtn
+local killBtn,pullBtn,aModeBtn,aniqBtn,diag
+local aniquilarTodos
 killBtn=btn("☠️ KILL AURA: OFF",0,0,175,32,function()
 AURA.kill=not AURA.kill
 killBtn.Text=AURA.kill and "☠️ KILL AURA: ON" or "☠️ KILL AURA: OFF"
@@ -1282,54 +1531,61 @@ aModeBtn=btn("🎯 MODO: "..AURA_MODES[AURA.mode],RX,0,175,32,function()
 AURA.mode=AURA.mode%#AURA_MODES+1
 aModeBtn.Text="🎯 MODO: "..AURA_MODES[AURA.mode]
 end)
-pullBtn=btn("🧲 PUXAR NPCs: OFF",0,40,175,32,function()
+pullBtn=btn("🧲 PUXAR NPCs: OFF",0,36,175,32,function()
 AURA.pull=not AURA.pull
 AURA.anchor=nil
 pullBtn.Text=AURA.pull and "🧲 PUXAR NPCs: ON" or "🧲 PUXAR NPCs: OFF"
 pullBtn.BackgroundColor3=AURA.pull and ON or OFF
 if AURA.pull then takeOwnership() end
 end)
-local radBox=box("📏 Raio (studs)","150",RX,40,175,32)
-local upBox=box("⬆️ Altura do NPC (acima do chão)","3",0,80,175,32)
+local radBox=box("📏 Raio (studs)","150",RX,36,175,32)
+local upBox=box("⬆️ Altura do NPC (acima do chão)","3",0,72,175,32)
 local zeroBtn
 local godBtn,safeBox
-godBtn=btn("👹 INVENCÍVEL: OFF",0,120,175,32,function()
+godBtn=btn("👹 INVENCÍVEL: OFF",0,108,175,32,function()
 AURA.god=not AURA.god
 godBtn.Text=AURA.god and "👹 INVENCÍVEL: ON" or "👹 INVENCÍVEL: OFF"
 godBtn.BackgroundColor3=AURA.god and ON or OFF
 if AURA.god then takeOwnership() end
 end)
-safeBox=box("🛡️ Distância segura (0 = só vida cheia)","0",RX,120,175,32)
-zeroBtn=btn("💥 ZERAR VIDA: OFF",RX,80,175,32,function()
+safeBox=box("🛡️ Distância segura (0 = só vida cheia)","0",RX,108,175,32)
+zeroBtn=btn("💥 ZERAR VIDA: OFF",RX,72,175,32,function()
 AURA.zero=not AURA.zero
 zeroBtn.Text=AURA.zero and "💥 ZERAR VIDA: ON" or "💥 ZERAR VIDA: OFF"
 zeroBtn.BackgroundColor3=AURA.zero and ON or OFF
 if AURA.zero then takeOwnership() end
 end)
 local ownBtn,dormBtn
-ownBtn=btn(ONLY_OWNED and "🎯 SÓ NPC MEU: ON" or "🎯 SÓ NPC MEU: OFF",0,160,175,32,function()
+ownBtn=btn(ONLY_OWNED and "🎯 SÓ NPC MEU: ON" or "🎯 SÓ NPC MEU: OFF",0,144,175,32,function()
 ONLY_OWNED=not ONLY_OWNED
 ownBtn.Text=ONLY_OWNED and "🎯 SÓ NPC MEU: ON" or "🎯 SÓ NPC MEU: OFF"
 ownBtn.BackgroundColor3=ONLY_OWNED and ON or OFF
 end)
 ownBtn.BackgroundColor3=ONLY_OWNED and ON or OFF
-dormBtn=btn(SKIP_DORMANT and "💤 SÓ NASCIDOS: ON" or "💤 SÓ NASCIDOS: OFF",RX,160,175,32,function()
+dormBtn=btn(SKIP_DORMANT and "💤 SÓ NASCIDOS: ON" or "💤 SÓ NASCIDOS: OFF",RX,144,175,32,function()
 SKIP_DORMANT=not SKIP_DORMANT
 dormBtn.Text=SKIP_DORMANT and "💤 SÓ NASCIDOS: ON" or "💤 SÓ NASCIDOS: OFF"
 dormBtn.BackgroundColor3=SKIP_DORMANT and ON or OFF
 end)
 dormBtn.BackgroundColor3=SKIP_DORMANT and ON or OFF
 local hoverBtn,hoverBox
-hoverBox=box("🪽 Altura no ar (studs)","35",0,200,175,32)
-hoverBtn=btn(AURA.hover and "🪽 PLANAR: ON" or "🪽 PLANAR: OFF",RX,200,175,32,function()
+hoverBox=box("🪽 Altura no ar (studs)","35",0,180,175,32)
+hoverBtn=btn(AURA.hover and "🪽 PLANAR: ON" or "🪽 PLANAR: OFF",RX,180,175,32,function()
 AURA.hover=not AURA.hover
 hoverBtn.Text=AURA.hover and "🪽 PLANAR: ON" or "🪽 PLANAR: OFF"
 hoverBtn.BackgroundColor3=AURA.hover and ON or OFF
 if AURA.hover then takeOwnership() end
 end)
 hoverBtn.BackgroundColor3=AURA.hover and ON or OFF
-label("PLANAR (opcional): fica no ar enquanto a aura derruba.",0,240,370,20,Color3.fromRGB(255,200,120),12)
-local diag=label("👑 controle: medindo...",0,262,370,20,Color3.fromRGB(150,255,200),12)
+aniqBtn=btn("☠️ ANIQUEILAR TUDO AGORA",0,216,370,32,function()
+local root=getRoot()
+if not root then diag.Text="☠️ sem personagem" return end
+takeOwnership()
+local rad=tonumber(radBox.Text) or 150
+local n=aniquilarTodos and aniquilarTodos(root,rad) or 0
+diag.Text="☠️ aniquilados agora: "..tostring(n).." NPC(s)"
+end)
+diag=label("👑 controle: medindo...",0,252,370,22,Color3.fromRGB(150,255,200),12)
 
 -- ☠️ KILL AURA v7.5: roda em Heartbeat + Stepped, não depende da vida do NPC (antes ela parava
 -- no 2º frame porque zerava a vida e o próprio filtro "Health>0" tirava o NPC da lista)
@@ -1422,6 +1678,14 @@ end
 end
 end
 end
+-- 3.5) zera a vida no teu lado também (jogo que confia no cliente)
+pcall(function()
+if e.h.Health>0 then
+e.h:TakeDamage(math.max(tonumber(e.h.MaxHealth) or 100,1)*100)
+e.h.Health=0
+pcall(function() e.h:ChangeState(Enum.HumanoidStateType.Dead) end)
+end
+end)
 -- 4) ataque nativo do jogo (botão ⚔️ / sinais) mirando no NPC
 pcall(function() if SX and SX.attackOnce then SX.attackOnce() end end)
 -- 5) se o NPC for seu (network owner): manda pro void -> o servidor destroi e ele morre de verdade
@@ -1437,11 +1701,89 @@ end)
 end
 end
 
+-- ⚡ v1.23 ANIQUEILAR: morte instantânea em TODOS os NPCs do raio de uma vez
+-- camadas: vida 0 + dano enorme + estado Dead + para de levantar + colapsa (BreakJoints)
+-- + toque da arma em todas as partes + se for seu (network owner) manda pro void (servidor mata de vez)
+local function annihilateOne(e,handle,maxParts)
+local m,h,r=e.m,e.h,e.r
+pcall(function()
+local mx=math.max(tonumber(h.MaxHealth) or 100,100)
+if h.TakeDamage then h:TakeDamage(mx*100) end
+h.Health=0
+pcall(function() h:ChangeState(Enum.HumanoidStateType.Dead) end)
+pcall(function() h:SetStateEnabled(Enum.HumanoidStateType.GettingUp,false) end)
+pcall(function() h.PlatformStand=true end)
+end)
+pcall(function() if m.BreakJoints then m:BreakJoints() end end)
+if handle then
+local c=0
+for _,p in ipairs(m:GetDescendants()) do
+if p:IsA("BasePart") then
+c=c+1
+if c<=(maxParts or 30) then pcall(function() firetouchinterest(handle,p,0) firetouchinterest(handle,p,1) end) end
+end
+end
+end
+local ok,own=pcall(function() return isnetworkowner and isnetworkowner(r) end)
+if ok and own then
+pcall(function()
+r.Anchored=false
+local piv=m:GetPivot()
+if not sunkSet[m] then sunkSet[m]=piv.Position.Y-40 end
+m:PivotTo(CFrame.new(piv.Position.X,voidY(),piv.Position.Z)*(piv-piv.Position))
+r.AssemblyLinearVelocity=Vector3.new(0,-500,0)
+r.AssemblyAngularVelocity=Vector3.zero
+end)
+end
+end
+aniquilarTodos=function(root,rad)
+local ch=player.Character
+local hum=ch and ch:FindFirstChildOfClass("Humanoid")
+local tool=bestWeapon()
+if tool and hum and not tool:IsDescendantOf(ch) then pcall(function() hum:EquipTool(tool) end) end
+if not tool and ch then tool=ch:FindFirstChildOfClass("Tool") end
+local handle=tool and (tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true))
+local n=0
+for _,e in ipairs(listNPCs()) do
+local r=e.r
+if r.Parent and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) then
+n=n+1
+annihilateOne(e,handle)
+if n>=150 then break end
+end
+end
+return n
+end
+local annCache=setmetatable({},{__mode="k"})
+local function annihilateStep(root,rad)
+local now=os.clock()
+if now-(AURA.at or 0)<0.05 then return end
+AURA.at=now
+local ch=player.Character
+local hum=ch and ch:FindFirstChildOfClass("Humanoid")
+local tool=bestWeapon()
+if tool and hum and not tool:IsDescendantOf(ch) then pcall(function() hum:EquipTool(tool) end) end
+if not tool and ch then tool=ch:FindFirstChildOfClass("Tool") end
+local handle=tool and (tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart",true))
+local any=false
+for _,e in ipairs(listNPCs()) do
+local r=e.r
+if r.Parent and (r.Position-root.Position).Magnitude<=rad and not dormant(e.m,r) then
+if now-(annCache[e.m] or 0)>0.35 then
+annCache[e.m]=now
+annihilateOne(e,handle,8)
+any=true
+end
+end
+end
+if not any then return end
+end
 local function killStep()
 if not AURA.kill then return end
 local root=getRoot()
 if not root then return end
 local rad=tonumber(radBox.Text) or 150
+if AURA.mode==4 then annihilateStep(root,rad) return end
 if AURA.mode==3 then killRealStep(root,rad) return end
 local vy=voidY()
 for _,e in ipairs(listNPCs()) do
@@ -2750,7 +3092,7 @@ end
 init()
 end
 
-print("[SANTIX] v1.22 carregado")
+print("[SANTIX] v1.23 carregado")
 -- FIM
 
 end)
